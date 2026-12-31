@@ -287,9 +287,30 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
     return body(q, r, u, out, type);
   }
   // Renderでは、画像と動画は元サイトから直接受け取らせる（送信は0）。直接では見えない小さい画像だけ中継する
+  // 参照元がないと断る画像置き場か。持ち主のサイト自身の答えだけで決める（端末の側で止められた画像は当てはまらず、中継しない）
+  const picky = new Map();
+  async function needsRef(q, t) {
+    const old = picky.get(t.host); if (old?.until > Date.now()) return old.v;
+    const v = (async () => {
+      const u = await open(t, { headers: upHeaders(q, t, '', null, { dest: 'image', mode: 'no-cors' }), signal: AbortSignal.timeout(8000) }), c = u.statusCode; u.destroy();
+      return c === 401 || c === 403;
+    })().catch(() => false);
+    if (picky.size > 500) picky.clear();
+    const e = { v, until: Date.now() + 600000 }; picky.set(t.host, e);
+    if (await v) e.until = Date.now() + 864e5;
+    return v;
+  }
+  async function borrowed(q, r, tk, t, lv) {
+    if (!await needsRef(q, t)) return direct(r, t, { 'cache-control': 'no-store' });
+    const max = lv !== 'normal' ? 6e4 : 1e6, u = await open(t, { headers: upHeaders(q, t, '', null, { from: tk.from, dest: 'image', mode: 'no-cors' }), signal: abortOn(r) }), type = u.headers['content-type'] || '';
+    const b = u.statusCode === 200 && /^image\//i.test(type) && !(+u.headers['content-length'] > max) ? await collect(u, max).catch(() => null) : null;
+    if (!b) { u.destroy(); return direct(r, t, { 'cache-control': 'no-store' }); }
+    send(r, 200, b, { 'content-type': type, 'cache-control': 'private,max-age=86400', 'content-security-policy': 'sandbox', ...(u.headers['content-encoding'] ? { 'content-encoding': u.headers['content-encoding'] } : {}), 'cross-origin-resource-policy': 'cross-origin' });
+  }
   async function picture(q, r, tk, t, st, dest, lv) {
     const wide = set.v.images === 'retry', mine = siteOf(t.host) === tk.site, own = mine && st?.jar.header(tk.part, t);
-    if (dest !== 'image' || tk.flag !== 'i' || !st || lv === 'stop' || !(wide || mine)) return direct(r, t);
+    if (dest !== 'image' || tk.flag !== 'i' || !st || lv === 'stop') return direct(r, t);
+    if (!wide && !mine) return borrowed(q, r, tk, t, lv);
     const max = lv !== 'normal' ? 6e4 : wide ? 1e6 : 3e5, u = await open(t, { headers: partHeaders(q, t, tk, st, 'image'), signal: abortOn(r) }, st), len = +u.headers['content-length'] || 0;
     st.jar.store(tk.part, t, u.headers['set-cookie']);
     if (u.statusCode >= 300 && u.statusCode < 400 && u.headers.location) { u.resume(); return go(r, toProxy(guard.check(new URL(u.headers.location, t)), tk.root + 'i/'), CORS); }

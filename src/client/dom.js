@@ -214,9 +214,18 @@ if (D) {
     p.then(() => { nsubmit.call(f); h?.remove(); });
   }
   hook(HTMLFormElement.prototype, 'submit', (f, a, n) => { ready(f, null); settle(() => n.call(f)); });
-  // 直接では見えない画像は、ログイン中の同じサイトのものだけ1度中継で試す
-  const TRIED = new WeakSet();
-  function onError(e) { const t = e.target; if (!B.d || !t || t.nodeName !== 'IMG' || TRIED.has(t)) return; const v = t.currentSrc || t.src; let u; try { u = new NURL(v); } catch { return; } if (!WEB.test(v) || !(B.i === 2 || sameSite(u.hostname))) return; TRIED.add(t); e.stopImmediatePropagation(); t.removeAttribute('srcset'); nset.call(t, 'src', toP(u.href, 'i')); }
+  // 直接では見えない画像は、1度だけサーバーに尋ねる。中継するかどうかはサーバーが決める。2度だめだった置き場には、もう尋ねない
+  const TRIED = new WeakMap(), NOPE = new Map();
+  function onError(e) {
+    const t = e.target; if (!B.d || !t || t.nodeName !== 'IMG') return;
+    const v = t.currentSrc || t.src, old = TRIED.get(t); if (!WEB.test(v)) return;
+    if (old && (v === old.u || v === old.n)) { NOPE.set(old.h, (NOPE.get(old.h) || 0) + 1); return; }
+    let u; try { u = new NURL(v); } catch { return; }
+    if (NOPE.get(u.host) >= 2 && !sameSite(u.hostname) && B.i !== 2) return;
+    const n = toP(u.href, 'i'); TRIED.set(t, { u: v, n: n, h: u.host }); e.stopImmediatePropagation();
+    if (t.parentNode?.nodeName === 'PICTURE') for (const s of t.parentNode.querySelectorAll('source')) s.removeAttribute('srcset');
+    t.removeAttribute('srcset'); nset.call(t, 'src', n);
+  }
   let sy = 0;
   function onScroll(e) { const y = e.target === D ? W.scrollY : e.target.clientHeight > innerHeight * .7 ? e.target.scrollTop : -1; if (y < 0 || Math.abs(y - sy) < 24) return; tell({ t: 'sc', y, d: y > sy ? 1 : 0 }); sy = y; }
   function install() {

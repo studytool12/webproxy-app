@@ -39,6 +39,8 @@ export async function world(t) {
       case '/away': return jump(302, `http://other.example:${log.port}/echo`, { 'set-cookie': 'hop=1; Path=/' });
       case '/keep': return jump(307, '/echo');
       case '/m.svg': return end('image/svg+xml', '<svg/>');
+      case '/hot.png': if (!/site\.example/.test(q.headers.referer || '')) { r.writeHead(403); return r.end(); } return end('image/png', Buffer.alloc(4000), { 'set-cookie': 'h=1' });
+      case '/hot-page': r.writeHead(q.headers.referer ? 200 : 403, { 'content-type': 'text/html' }); return r.end('<p>x');
       case '/corp.png': return end('image/png', Buffer.alloc(4000), { 'cross-origin-resource-policy': 'same-origin' });
       case '/fat': return end('text/html', '<p>ok', { 'x-fat': 'a'.repeat(30000) });
       case '/x.wasm': return end('application/wasm', Buffer.alloc(400000), { 'content-length': 400000 });

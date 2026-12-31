@@ -47,3 +47,16 @@ test('大きいものは、あとで最も強く縮め直す', async () => {
   const m = new Maker(new Lru(5e7)), t = new URL('https://a.example/x.js'), n = (await m.run(u, t, false)).body.length; await m.jobs;
   const e = m.get(t); assert.ok(e.body.length < n, `${n} → ${e.body.length}`); assert.equal((await unpack(e.body, 'br')).toString(), text);
 });
+
+test('参照元がないと断る画像だけを中継し、ほかは直接のまま', async t => {
+  const w = await world(t), a = await w.mk('render'), d = await w.device(a).start(), S = d.root('site.example') + `i/h/hot.example:${w.op}`, T = d.root('site.example') + `i/h/other.example:${w.op}`;
+  // 普通に読める置き場：端末で読めなかったと言われても中継しない
+  let r = await d.part(T + '/pic', 'image'); assert.equal(r.status, 302); assert.equal(r.headers.location, `https://other.example:${w.op}/pic`);
+  assert.equal((await d.part(T + '/hot.png', 'image')).status, 302, '置き場ごとの答えを覚える');
+  r = await d.part(S + '/hot.png', 'image'); assert.equal(r.status, 200); assert.equal(r.body.length, 4000); assert.match(w.log.last.headers.referer, /site\.example/); assert.equal(w.log.last.headers.cookie, undefined);
+  assert.equal(r.headers['access-control-allow-origin'], undefined, 'ページのプログラムからは中身を読めない'); assert.equal(r.headers['set-cookie'], undefined);
+  const n = w.log.hits; await d.part(S + '/hot.png', 'image'); assert.equal(w.log.hits, n + 1, '確かめるのは最初だけ');
+  assert.equal((await d.part(S + '/hot-page', 'image')).status, 302, '画像でないものは渡さない');
+  assert.equal((await d.part(S.replace('/i/h/', '/h/') + '/hot.png', 'image')).status, 302, '最初は必ず直接');
+  assert.equal((await d.part(d.root('site.example') + 'i/h/192.168.0.1/hot.png', 'image')).status, 403);
+});

@@ -369,14 +369,15 @@ export function createApp(cfg, opt = {}) {
     const x = (cfg.ipUrl.startsWith('https:') ? https : http).get(cfg.ipUrl, { family: 4, timeout: 20000 }, y => collect(y, 4000).then(b => ok(/^ip=([\d.]+)$/m.exec(b)?.[1]), no));
     x.on('timeout', () => x.destroy(new Error('timeout'))); x.on('error', no);
   });
-  let pushed = 0, synced = false;
+  let pushed = 0, synced = 0;
   async function sync(last) {
     try {
       if (pi) {
         const ip = await homeIp();
         if (ip) guard.addCidr(ip + '/32');
-      } else if (cfg.piUrl && (last === true || !synced || meter.total() - pushed > 10e6)) {
-        if (!synced) { meter.import(await peer(cfg.piUrl, '/_/usage')); synced = true; }
+      } else if (cfg.piUrl && (last === true || synced < 2 || Math.abs(meter.total() - pushed) > 10e6)) {
+        // 起動時と5分後に読む。入れ替えのときは、前のRenderの最後の記録が起動より後に届く
+        if (synced < 2) { meter.import(await peer(cfg.piUrl, '/_/usage')); synced++; }
         await peer(cfg.piUrl, '/_/usage', meter.export()); pushed = meter.total();
       }
     } catch {}

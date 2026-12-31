@@ -6,9 +6,9 @@ const env = { ...process.env, BIND: '127.0.0.1', PASSWORD_HASH: await hashPasswo
 const app = (ROLE, PORT, x) => spawn(process.execPath, ['src/main.js'], { env: { ...env, ROLE, PORT, ...x }, stdio: 'inherit' });
 const rd = app('render', R, mode === 'sw' ? { PI_URL: `http://localhost:${P}` } : {}), pi = mode === 'sw' ? app('pi', P, { RENDER_URL: `http://localhost:${R}` }) : null;
 const exe = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
-const edge = spawn(exe, ['--headless=new', `--remote-debugging-port=${D}`, `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'wpe-'))}`, '--no-first-run', '--window-size=1080,810', 'about:blank'], { stdio: 'ignore' });
+const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'wpe-')), edge = spawn(exe, ['--headless=new', `--remote-debugging-port=${D}`, `--user-data-dir=${prof}`, '--no-first-run', '--window-size=1080,810', 'about:blank'], { stdio: 'ignore' });
 const bail = setTimeout(() => { console.log(mode, '時間切れ'); stop(); }, 75000);
-let ws; async function stop() { clearTimeout(bail); try { ws?.send(JSON.stringify({ id: 9e6, method: 'Browser.close' })); } catch {} await sleep(500); rd.kill(); pi?.kill(); edge.kill(); process.exit(); }
+let ws; async function stop() { clearTimeout(bail); try { ws?.send(JSON.stringify({ id: 9e6, method: 'Browser.close' })); } catch {} await sleep(500); rd.kill(); pi?.kill(); edge.kill(); try { fs.rmSync(prof, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} process.exit(); }
 let t; for (let i = 0; i < 40 && !t; i++) { await sleep(250); try { t = (await (await fetch(`http://127.0.0.1:${D}/json`)).json()).find(x => x.type === 'page'); } catch {} }
 ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(f => (ws.onopen = f));
 let id = 0; const wait = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); wait.get(d.id)?.(d.result ?? d); };

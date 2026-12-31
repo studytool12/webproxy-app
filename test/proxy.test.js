@@ -170,9 +170,15 @@ test('全体', async t => {
   assert.equal((await req(pi.port, inn.pathname + inn.search)).headers['set-cookie'], undefined, '券は1回限り');
   const pc = conns; for (let i = 0; i < 10; i++) await get(rd, S + '/echo', { 'sec-fetch-dest': 'empty' }); assert.ok(conns - pc <= 1, '接続再利用');
 
-  await rd.sync(); const saved = (await fs.promises.readFile(path.join(os.tmpdir(), 'wp-' + process.pid, 'usage.txt'), 'utf8')); assert.ok(+saved.split('.')[1] > 0);
+  const rec = path.join(os.tmpdir(), 'wp-' + process.pid, 'usage.txt'), kept = async () => +(await fs.promises.readFile(rec, 'utf8')).split('.')[1];
+  await rd.sync(); assert.ok(await kept() > 0);
   // 休止や再起動の直前は、少ない使用量でもPiに預ける
-  rd.meter.add(2e6); await rd.sync(true); assert.ok(+(await fs.promises.readFile(path.join(os.tmpdir(), 'wp-' + process.pid, 'usage.txt'), 'utf8')).split('.')[1] > 2e6);
+  rd.meter.add(2e6); await rd.sync(true); assert.ok(await kept() > 2e6);
+  // 入れ替え中は、前のRenderが後から預けた使用量も新しいRenderが引き継ぐ
+  const r2 = await mk('render', { PI_URL: 'http://127.0.0.1:' + pi.port }); t.after(() => { r2.server.closeAllConnections(); r2.server.close(); });
+  await r2.sync(); rd.meter.add(5e6); await rd.sync(true); const end = rd.meter.total(); r2.meter.add(11e6); await r2.sync(); assert.ok(await kept() > end + 10e6, '入れ替え中の数え漏れ');
+  // 月が替わったら、先月より少なくても新しい月の記録を預ける
+  await fs.promises.writeFile(rec, '2000-01.99.0.0'); r2.meter.month = '2000-01'; await r2.sync(); assert.ok((await fs.promises.readFile(rec, 'utf8')).startsWith(r2.meter.month), '月替わり');
   assert.equal((await req(pi.port, '/_/usage')).status, 404);
   // Piは自宅のIPを調べるときに、休止中のRenderを起こさない
   const p2 = await mk('pi', { RENDER_URL: 'http://127.0.0.1:' + rd.port, IP_URL: `http://127.0.0.1:${op}/trace` }); t.after(() => { p2.server.closeAllConnections(); p2.server.close(); });

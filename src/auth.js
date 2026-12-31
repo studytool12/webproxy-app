@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 const scrypt = (pw, salt) => new Promise((ok, no) => crypto.scrypt(String(pw).normalize('NFKC'), salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64e6 }, (e, k) => (e ? no(e) : ok(k))));
 export async function hashPassword(pw, salt = crypto.randomBytes(16)) { return `s1.${salt.toString('base64url')}.${(await scrypt(pw, salt)).toString('base64url')}`; }
 export const HASH = /^s1\.([\w-]{22})\.([\w-]{43})$/;
-export const weak = pw => (pw.length < 10 ? '10文字以上にしてください。' : /^\d+$/.test(pw) ? '数字だけは使えません。' : new Set(pw).size < 5 ? '同じ文字が多すぎます。' : '');
+export const weak = pw => pw.length < 10 || /^\d+$/.test(pw) || new Set(pw).size < 5;
 
 export class Auth {
   constructor(passwordHash, secret) { this.secret = secret; this.pw = HASH.exec(passwordHash); this.used = new Map(); this.revision = this.sign('rev', passwordHash).slice(0, 8); }

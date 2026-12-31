@@ -13,8 +13,9 @@ const ask = label => new Promise(done => {
   } };
   i.on('data', on);
 });
-const a = await ask('新しいパスワード（入力は表示されない）: '), why = weak(a);
-if (why) { console.error(why); process.exit(1); }
+const a = await ask('新しいパスワード（何文字でもよい。入力は表示されない）: ');
+if (!a) { console.error('1文字以上入力してください。'); process.exit(1); }
+if (weak(a)) console.log('このまま使える。ただし、短いか単純なので当てられやすい。');
 if (a !== await ask('もう一度: ')) { console.error('一致しない。やり直してください。'); process.exit(1); }
 const old = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : newEnv();
 fs.writeFileSync('.env', old.split(/\r?\n/).filter(l => l && !/^(?:ACCESS_TOKEN|PASSWORD_HASH)=/.test(l)).concat('PASSWORD_HASH=' + await hashPassword(a)).join('\n') + '\n', { mode: 0o600 });

@@ -80,7 +80,8 @@ test('対象サイト一覧の追加と解除', () => {
 test('パスワード', async () => {
   const h = await hashPassword('かぎ-pass-9'), a = new Auth(h, env.SHARED_SECRET); assert.ok(!h.includes('pass')); assert.notEqual(h, await hashPassword('かぎ-pass-9'));
   assert.ok(await a.passwordOk('かぎ-pass-9')); assert.ok(!await a.passwordOk('かぎ-pass-8')); assert.ok(!await a.passwordOk(''));
-  for (const x of ['short', '1234567890123', 'aaaaaaaaaaaa']) assert.ok(weak(x)); assert.equal(weak('かぎ-pass-90'), '');
+  for (const x of ['short', '1234567890123', 'aaaaaaaaaaaa']) assert.ok(weak(x)); assert.ok(!weak('かぎ-pass-90'));
+  const one = new Auth(await hashPassword('7'), env.SHARED_SECRET); assert.ok(await one.passwordOk('7')); assert.ok(!await one.passwordOk('')); assert.ok(!await one.passwordOk('77'));
   assert.throws(() => loadConfig({ SHARED_SECRET: env.SHARED_SECRET, ACCESS_TOKEN: 'x'.repeat(30) }));
 });
 test('画面: 短い英語・外部読み込み・グラデーションなし', () => {

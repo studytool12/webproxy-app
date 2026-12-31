@@ -124,7 +124,7 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
   // ---- ページの移動 ----
   const csp = (q, nested, js) => {
     const me = originOfSelf(q);
-    return `sandbox allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock allow-orientation-lock allow-presentation;${nested ? '' : `frame-ancestors ${me};`}${js ? '' : `script-src ${me}/_/c.js;`}`
+    return `sandbox allow-scripts allow-forms allow-modals allow-downloads allow-pointer-lock;${nested ? '' : `frame-ancestors ${me};`}${js ? '' : `script-src ${me}/_/c.js;`}`
       + (secure(q) ? `connect-src ${me} https: data: blob:;upgrade-insecure-requests` : `connect-src ${me} http: https: data: blob:`);
   };
   const note = (q, r, tk, s, title, text, icon, link) => html(q, r, s, pages.note(title, text, icon, link), { 'content-security-policy': framed(q, !!tk.top) });
@@ -177,7 +177,7 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
     if (roots.size > 2000) roots.delete(roots.keys().next().value);
     roots.set(tk.root, { sid: S.sid, until: Date.now() + 432e5 });
     const boot = {
-      c: st.jar.visible(tk.part, t).slice(0, 80), n: nested ? '' : tokens.root(S.sid, V, tk.site), r: from ? originOf(from) + '/' : '', d: pi ? 0 : 1,
+      c: st.jar.visible(tk.part, t).slice(0, 80), n: nested ? '' : tokens.root(S.sid, V, tk.site), r: from ? originOf(from) + '/' : '', d: pi ? 0 : 1, k: siteOf(t.host),
       i: set.v.images === 'retry' ? 2 : logged ? 1 : 0, j: js ? 1 : 0, ...(pi ? {} : { s: 1 }),
     };
     const w = { q, r, S, tk, t, u, st, js, nested, sc, eco: lv !== 'normal', logged, inject: inject(boot), eq: nested ? '' : boot.n };
@@ -350,6 +350,7 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
     if (!pi && len > 1e7) throw fail(413, '送るものが大きすぎる');
     // 小さい本文は覚えておき、307/308の転送でも同じものを送れるようにする
     if (body0 && len && len < 2e6) body0 = await collect(body0, 2e6);
+    const v0 = st.jar.version;
     let u, t = tk.url, method = m.m, cross = false, moved = false; const visible = [], signal = abortOn(r);
     const host = hostOf(tk.from).replace(/:\d+$/, '');
     for (let hop = 0; ; hop++) {
@@ -377,6 +378,7 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
     const uh = u.headers, sc = u.statusCode, type = uh['content-type'] || '', size = +uh['content-length'] || 0, w = {};
     if (moved) w.u = t.href;
     if (visible.length) w.c = visible;
+    if (st.jar.version !== v0) w.k = 1; // 預かりの控えを取り直す合図
     if (sc >= 300 && sc < 400 && sc !== 304 && uh.location) { u.destroy(); return tell(r, 200, { ...w, t: 'opaqueredirect' }); }
     if (m.o === 'no-cors' && cross) { u.destroy(); return tell(r, 200, { ...w, t: 'opaque' }); }
     if (cross) w.t = 'cors';

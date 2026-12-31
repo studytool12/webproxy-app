@@ -12,7 +12,7 @@ export const go = (r, loc, h = {}, s = 302) => send(r, s, '', { location: loc, '
 export const fail = (status, message) => Object.assign(new Error(message), { status });
 
 // 自分のページは、他のページの中に表示させず、外部のものを一切読み込まない
-export const OWN = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' };
+export const OWN = { 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' };
 export const strict = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 // 画面の枠の中に出す案内。いちばん外側なら自分の画面の中だけ、入れ子の中なら隔離して出す
 export const framed = (q, nested) => `default-src 'none';style-src 'unsafe-inline';img-src data:;form-action 'none';base-uri 'none';${nested ? 'sandbox' : `frame-ancestors ${originOfSelf(q)}`}`;

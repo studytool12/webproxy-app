@@ -25,7 +25,7 @@ export function createApp(cfg, opt = {}) {
   const stats = { requests: 0, hits: 0, direct: 0, warmed: 0 };
   const relay = !pi && cfg.piUrl ? new Relay(cfg.piUrl, auth, meter) : null;
   const JS = 'text/javascript; charset=utf-8', files = {
-    '/_/c.js': new Asset(`(()=>{'use strict';\n${source(['js.js', 'rewrite.js', 'client/shim.js'])}})()`, JS),
+    '/_/c.js': new Asset(`(()=>{'use strict';\n${source(['js.js', 'rewrite.js'])}\n{\n${source(['client/env.js', 'client/net.js', 'client/dom.js'])}\n}})()`, JS),
     '/_/s.js': new Asset(source(['client/shell.js']), JS), '/_/s.css': new Asset(source(['client/shell.css']), 'text/css; charset=utf-8'), '/_/a.js': new Asset(source(['client/admin.js']), JS),
   };
   const v = p => `${p}?${files[p].hash}`;

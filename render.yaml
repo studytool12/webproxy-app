@@ -17,6 +17,8 @@ services:
         value: "4.5"
       - key: PASSWORD_HASH
         sync: false
+      - key: ADMIN_HASH
+        sync: false
       - key: SHARED_SECRET
         sync: false
       - key: PI_URL

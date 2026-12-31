@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { SEARCH } from './settings.js';
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // 画面の水位が今月の残り通信量を表す。書体は端末内蔵、色は単色だけ（通信量を増やさない）。
 const WAVE = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 24' preserveAspectRatio='none'%3E%3Cpath d='M0 12Q30 0 60 12T120 12T180 12T240 12V24H0z'/%3E%3C/svg%3E") 0 0/240px 24px repeat-x`;
@@ -28,16 +29,26 @@ export const note = (title, text, name = 'triangle-alert', links = []) => page(t
 // サーバーがCookieの記憶を失っていたとき、外側の画面に控えを送り直してもらう
 export const sync = again => `<!doctype html><title>読み込み中</title><script>parent.postMessage({wp:'sync',again:${again ? 1 : 0}},'*')</script>`;
 export const message = (title, text, name = 'triangle-alert') => page(title, `<main><h1>${icon(name)}${esc(title)}</h1><p>${esc(text)}</p><p class=n><a class=a href=/>${icon('house')}ホームへ戻る</a></p></main>`);
-export function home({ role, js, meter, piUrl, renderUrl }) {
-  const b = meter.cfg.budget, left = Math.max(0, b - meter.total()), giga = n => (n / 1e9).toFixed(2);
-  const state = { normal: '来月1日に満タンへ戻ります。', eco: '節約中です。文字の書体を省いています。', lite: '強く節約中です。ページの動きを止めています。', stop: '使い切る前に閲覧を止めました。来月1日に戻ります。' }[meter.level()];
-  const self = `<p class=${role === 'pi' ? '' : 'h'}>${icon('house')}自宅の回線を使用中。残量は減りません。</p>`;
-  return page('ホーム', `<main><h1>どこへ行く？</h1><form class=f action=/_/go><label class=i>${icon('search')}<input name=u aria-label="検索する言葉、またはアドレス" placeholder="検索する言葉、またはアドレス" autocapitalize=off autocorrect=off autocomplete=off autofocus></label><button>開く</button></form>
-${role !== 'pi' && ['lite', 'stop'].includes(meter.level()) ? '' : `<p class=n><a class=a href=/_/js?on=${js ? 0 : 1}>${js ? `${icon('zap-off')}ページの動きを止める` : `${icon('zap')}ページの動きを戻す`}</a><br>${js ? '止めると、通信量が約4分の1になります。' : '今は止めています。動かないページがあれば戻してください。'}</p>`}</main>
-<footer><div class=r>${role === 'pi' ? '' : `<div class=c>今月の残り<b>${giga(left)}ギガ</b>${state}</div>`}${self}</div><a class=a href=/_/logout>${icon('log-out')}ログアウト</a></footer>
-<script>${role === 'render' && piUrl ? `fetch(${JSON.stringify(piUrl + '/_/health')},{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(3000)}).then(r=>{if(r.ok){document.cookie='__wp_pi=1;path=/;max-age=120';document.body.className='pi'}}).catch(()=>{})` : role === 'pi' && renderUrl ? "navigator.serviceWorker&&navigator.serviceWorker.register('/_/sw.js',{scope:'/'}).catch(()=>{})" : ''}</script>`, role === 'pi' ? 1 : +(left / b).toFixed(3));
-}
 export const shellCsp = (origin, pi) => `default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';img-src * data: blob:;connect-src 'self'${pi ? ' ' + pi : ''};frame-src 'self';form-action 'self';base-uri 'none';frame-ancestors 'none'`;
 export const adminCsp = () => "default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';img-src data:;connect-src 'self';form-action 'self';base-uri 'none';frame-ancestors 'none'";
-export const shell = o => page('ブラウザ', JSON.stringify(o));
-export const admin = o => page('管理', '');
+const wrap = (cls, title, css, theme, attr, body) => `<!doctype html><html lang=ja data-theme=${theme}${attr}><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name=apple-mobile-web-app-capable content=yes><meta name=referrer content=same-origin><title>${title}</title><link rel=stylesheet href="${css}"><body class=${cls}><div class=w style='--wave:${WAVE.replace(/'/g, '%27')}'></div>${body}`;
+const btn = (id, name, label, more = '') => `<button id=${id} type=button aria-label="${label}">${icon(name)}${more}</button>`, item = (id, name, label, hide = '') => `<button id=${id} type=button ${hide}>${icon(name)}${label}</button>`;
+export const shell = o => wrap('shell', 'ブラウザ', o.css, o.theme, ` data-o="${esc(JSON.stringify({ key: o.key, role: o.role, home: o.home, search: o.search }))}"`, `<header id=b><div class=row><div class="set-g g">${btn('back', 'chevron-left', '戻る')}${btn('fwd', 'chevron-right', '進む')}${btn('rel', 'rotate-cw', '再読み込み')}</div><form id=a class=g>${icon('search')}<input id=u aria-label="検索する言葉、またはアドレス" placeholder="検索、またはアドレス" autocapitalize=off autocorrect=off autocomplete=off spellcheck=false enterkeyhint=go>${btn('star', 'star', 'お気に入り')}</form><div class="set-g g">${btn('add', 'plus', '新しいタブ')}${btn('all', 'copy', 'タブの一覧', '<span id=n>1</span>')}${btn('more', 'ellipsis', 'メニュー')}</div></div><div id=t hidden></div><i id=tp hidden></i></header>
+<div id=v><main id=s hidden><h1>どこへ行く？</h1><form id=q class=g>${icon('search')}<input aria-label="検索する言葉、またはアドレス" placeholder="検索する言葉、またはアドレス" autocapitalize=off autocorrect=off autocomplete=off enterkeyhint=go><button>開く</button></form><h2>お気に入り</h2><div id=fav class=cards></div><h2 id=rh>最近のページ</h2><div id=rec class=cards></div><p id=d>${o.role === 'pi' ? '自宅の回線を使用中。残量は減りません。' : '今月の残り<b id=left></b>'}</p></main><section id=o hidden></section></div>
+<nav id=m class=g hidden>${item('home', 'house', 'スタートページ')}${item('pi', 'router', '自宅の回線へ切り替える', 'hidden')}${item('clear', 'clock', '履歴を消す')}${item('admin', 'settings', '管理者ページ')}${item('out', 'log-out', 'ログアウト')}</nav><div id=toast class=g role=status hidden></div><form id=lo method=post action=/_/logout></form><template id=i-x>${icon('x')}</template><script type=module src="${o.js}"></script>`);
+
+export function admin(o) {
+  const head = `<h1>管理者ページ</h1>`, back = `<a class=sub href=/>${icon('chevron-left')}ブラウザへ戻る</a>`, script = `<script type=module src="${o.js}"></script>`, all = b => wrap('adm', '管理者ページ', o.css, o.theme, '', `<main>${back}${head}${b}</main>${o.inside ? script : ''}`);
+  if (!o.ready) return all(`<section class=g><h2>${icon('key-round')}管理者のパスワードが未設定です</h2><p>管理者用のパスワードを決めて登録すると、ここから設定を変えられます。</p></section>`);
+  if (!o.inside) return all(`<section class=g><h2>${icon('lock-keyhole')}管理者のパスワード</h2><form method=post action=/_/admin/in><label><input type=password name=p aria-label="管理者のパスワード" autocomplete=current-password required autofocus><button class=btn>入る</button></label></form>${o.error ? `<p role=alert>${esc(o.error)}</p>` : ''}</section>`);
+  const v = o.values, L = k => v[k] || [], num = (k, t, u, s = 1) => `<label>${t}<span><input type=number name=${k} value="${esc(v[k])}" step=${s}> ${u}</span></label>`, chk = (k, t) => `<label>${t}<input type=checkbox name=${k}${v[k] ? ' checked' : ''}></label>`, sel = (k, t, m) => `<label>${t}<select name=${k}>${Object.entries(m).map(([x, n]) => `<option value=${x}${v[k] === x ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`, area = (k, t) => `<label class=col>${t}<textarea name=${k} spellcheck=false autocapitalize=off>${esc(L(k).join('\n'))}</textarea></label>`, sec = (i, t, b) => `<section class=g><h2>${icon(i)}${t}</h2>${b}</section>`;
+  return all(`<form id=f>${sec('chart-no-axes-column', '通信量', `<p>今月の使用量 ${bytes(o.meter.total())}${o.role === 'pi' ? '（自宅の回線は数えません）' : ''}</p>` + num('budget', '月の上限', 'ギガ', 0.1) + num('eco', '節約を始める', 'パーセント') + num('lite', '強い節約を始める', 'パーセント') + num('stop', '閲覧を止める', 'パーセント'))}
+${sec('ban', '止めるサイト', `<p><small>最初から止めている動画サイトなどは${o.lists.blocked.length}件です。1行に1つ書きます。</small></p>` + area('block', '追加で止める') + area('unblock', '止めずに開く') + chk('only', '許可したサイトだけ開く') + area('onlyList', '許可したサイト'))}
+${sec('shield', '広告', chk('ads', '広告を止める') + area('adsAdd', '追加で止める') + area('adsDel', '止めない'))}
+${sec('zap', 'ページの動き', chk('js', 'ページの動きを有効にする') + area('jsList', '反対の扱いにするサイト'))}
+${sec('globe', '表示と検索', sel('search', '検索サイト', Object.fromEntries(Object.entries(SEARCH).map(([k, x]) => [k, x[0].replace('DuckDuckGo', 'ダックダックゴー').replace('Google', 'グーグル').replace('Yahoo! JAPAN', 'ヤフー').replace('Bing', 'ビング')]))) + sel('theme', '画面の色', { auto: '端末に合わせる', light: '明るい', dark: '暗い' }) + sel('images', '見えない画像', { direct: 'ログイン中のサイトだけ中継', retry: 'すべて中継して試す' }) + num('fileMB', '中継するファイルの上限', 'メガ'))}
+${sec('router', '自宅の回線', (o.home ? `<p>${o.home === 'on' ? '接続できています。' : '今は届きません。'}</p>` : '') + sel('home', '使い方', { auto: '断られたサイトだけ', all: 'すべてのサイト', off: '使わない' }) + area('homeList', 'いつも自宅の回線で開くサイト'))}
+<div class="save g"><button class=btn>保存する</button><span id=say role=status></span></div></form><br>
+${sec('key-round', '保存したログイン', o.logins.length ? `<div id=logins><ul>${o.logins.map(x => `<li>${esc(x.top)}<button class=sub data-do=forget data-top="${esc(x.top)}">${icon('trash-2')}消す</button></li>`).join('')}</ul><button class=sub data-do=forget>${icon('trash-2')}すべて消す</button></div>` : '<p>今はありません。</p>')}
+${sec('users', '端末', `<button class=sub data-do=out>${icon('log-out')}ほかの端末をログアウト</button><button class=sub data-do=leave>${icon('lock-keyhole')}管理者ページを閉じる</button>`)}`);
+}

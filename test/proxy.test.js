@@ -41,8 +41,8 @@ test('パスワード', async () => {
 });
 test('画面: 短い英語・外部読み込み・グラデーションなし', () => {
   const meter = { cfg: { budget: 4.5e9 }, total: () => 1e9, level: () => 'normal' };
-  for (const h of [pages.login('/', true), pages.message('題', '文'), ...['pi', 'render'].map(role => pages.home({ role, js: true, meter, piUrl: 'https://p.example', renderUrl: 'https://r.example' }))]) {
-    assert.doesNotMatch(h.replace(/<(style|script)[^]*?<\/\1>/g, '').replace(/<[^>]+>/g, ''), /[a-z]/i); assert.doesNotMatch(h, /gradient|@import|<link|src=/); assert.match(h, /<svg/); }
+  for (const h of [pages.login('/', true), pages.message('題', '文'), pages.shell({ key: 'k', role: 'render', home: '', search: 'https://s.example/?q=', theme: 'auto' }), pages.admin({ ready: false, theme: 'auto' }), pages.admin({ ready: true, inside: true, theme: 'auto', values: { search: 'google' }, meter, role: 'render', home: 'on', logins: [], lists: { blocked: [] } })]) {
+    assert.doesNotMatch(h.replace(/<(style|script)[^]*?<\/\1>/g, '').replace(/<[^>]+>/g, ''), /[a-z]/i); assert.doesNotMatch(h, /gradient|@import|(?:src|href)="?https?:/); assert.match(h, /<svg/); }
 });
 test('セッション・引き渡し券・使用量の署名', async () => {
   const a = new Auth(env.PASSWORD_HASH, env.SHARED_SECRET), b = new Auth(await hashPassword('another one'), env.SHARED_SECRET), s = a.session();

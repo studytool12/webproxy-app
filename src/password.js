@@ -1,4 +1,4 @@
-// パスワードを決めて .env に保存する。保存するのは復元できない値（scrypt）だけ。node src/password.js
+// パスワードを決めて .env に保存する。保存するのは復元できない値（scrypt）だけ。node src/password.js（管理者用は末尾に admin）
 import fs from 'node:fs';
 import { hashPassword, weak } from './auth.js';
 import { newEnv } from './keys.js';
@@ -13,10 +13,11 @@ const ask = label => new Promise(done => {
   } };
   i.on('data', on);
 });
-const a = await ask('新しいパスワード（何文字でもよい。入力は表示されない）: ');
+const NAME = process.argv[2] === 'admin' ? 'ADMIN_HASH' : 'PASSWORD_HASH';
+const a = await ask((NAME === 'ADMIN_HASH' ? '管理者の' : '') + '新しいパスワード（何文字でもよい。入力は表示されない）: ');
 if (!a) { console.error('1文字以上入力してください。'); process.exit(1); }
 if (weak(a)) console.log('このまま使える。ただし、短いか単純なので当てられやすい。');
 if (a !== await ask('もう一度: ')) { console.error('一致しない。やり直してください。'); process.exit(1); }
 const old = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : newEnv();
-fs.writeFileSync('.env', old.split(/\r?\n/).filter(l => l && !/^(?:ACCESS_TOKEN|PASSWORD_HASH)=/.test(l)).concat('PASSWORD_HASH=' + await hashPassword(a)).join('\n') + '\n', { mode: 0o600 });
+fs.writeFileSync('.env', old.split(/\r?\n/).filter(l => l && !l.startsWith('ACCESS_TOKEN=') && !l.startsWith(NAME + '=')).concat(`${NAME}=` + await hashPassword(a)).join('\n') + '\n', { mode: 0o600 });
 console.log('.env に保存した。');

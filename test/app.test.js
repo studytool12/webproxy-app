@@ -149,7 +149,8 @@ test('使用量と設定をPiに預ける', async t => {
 test('自宅回線での中継', async t => {
   const w = await world(t), pi = await w.mk('pi'), a = await w.mk('render', { PI_URL: pi.me }), d = await w.device(a).start(), S = d.at('site.example', '');
   await d.nav(S + '/echo'); assert.equal(pi.stats.requests, 0); a.set.save({ homeList: ['site.example'] });
-  const before = pi.stats.requests; await d.nav(S + '/'); assert.equal(pi.stats.requests, before + 1, 'Pi経由'); await d.nav(S + '/echo'); assert.equal(w.log.last.headers.cookie, 'sid=abc; csrftoken=k; st=1'); assert.equal(w.log.last.headers['x-wp-sig'], undefined);
+  const before = pi.stats.requests; await d.nav(S + '/'); assert.ok(pi.stats.requests > before, 'Pi経由'); // CSSの先読みもPiを通るので、1回とは限らない
+  await d.nav(S + '/echo'); assert.equal(w.log.last.headers.cookie, 'sid=abc; csrftoken=k; st=1'); assert.equal(w.log.last.headers['x-wp-sig'], undefined);
   const r = await d.pack(S.replace('/h/', '/p/h/') + '/echo', { m: 'PUT' }, 'x'.repeat(70000)); assert.equal(JSON.parse(r.text).b.length, 70000);
   for (const p of ['/evil', '/rebind']) assert.equal((await d.api(S + p)).wp.e, 'block'); assert.equal((await d.part(S + '/v', 'video')).status, 302);
   // Piが止まっていても、Renderだけで続ける

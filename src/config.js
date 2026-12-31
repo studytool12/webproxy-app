@@ -60,6 +60,7 @@ export function loadConfig(env = process.env) {
     cacheBytes: (+env.CACHE_MB || (pi ? 512 : 96)) * 1048576,
     dataDir: env.DATA_DIR || path.join(ROOT, 'data'),
     blockCidrs: words(env.BLOCK_CIDRS),
+    ipUrl: env.IP_URL || 'https://www.cloudflare.com/cdn-cgi/trace',
     search: env.SEARCH_URL || 'https://html.duckduckgo.com/html/?q=',
     blocked: new SiteList(path.join(ROOT, 'config/blocked.txt'), env.BLOCK_ADD, env.BLOCK_REMOVE),
     ads: new SiteList(path.join(ROOT, 'config/ads.txt'), env.ADS_ADD, env.ADS_REMOVE),

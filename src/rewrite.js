@@ -3,6 +3,7 @@
 const SCHEME = /^[a-z][a-z0-9+.\-]*:/i;
 const ABS = /^(?:(https?):)?\/\/([^\/?#\s\\]+)([^]*)$/i;
 const FONT = /\.(?:woff2?|ttf|otf|eot)(?:[?#]|$)/i;
+const SVG = /\.svg(?:[?#]|$)/i;
 const FONT_CDN = /^(?:https?:)?\/\/fonts\.gstatic\.com\//i;
 
 export function toProxy(u) { return `/${u.protocol === 'http:' ? 'h' : 's'}/${u.host}${u.pathname}${u.search}${u.hash}`; }
@@ -41,7 +42,8 @@ export function rewriteCss(css, c) {
   return css.replace(/(@import\s+(?:url\(\s*)?(?:["']|&quot;|&#0?39;)?)([^"')\s;]+)|(\burl\(\s*(?:["']|&quot;|&#0?39;|&#x27;)?)([^"')\s&][^"')]*)/gi, (all, ip, iu, up, uu) => {
     if (ip) return ip + c.prox(iu);
     if (FONT.test(uu)) return up + (c.direct && FONT_CDN.test(uu) ? uu : c.prox(uu));
-    return up + c.media(uu);
+    // 切り抜き(mask)用のSVGは同じサイトから届く必要がある。背景に使うだけなら、サーバーが元サイトへ回す
+    return up + (SVG.test(uu) ? c.prox(uu) : c.media(uu));
   });
 }
 

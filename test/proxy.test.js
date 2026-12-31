@@ -62,6 +62,8 @@ test('CSS書き換え', () => {
   const c = rewriteCss(`@import "/x.css";@import url(https://a.example/y.css);a{b:url("img.png");c:url(data:image/png;base64,AA);d:url(#g);e:url(/f.woff2)}`, new Ctx({ url: U, direct: true }));
   assert.equal(rewriteCss(`a{b:url("data:image/svg+xml,${'x)'.repeat(2000)}")}`, new Ctx({ url: U, direct: true })), 'a{b:url(data:,)}');
   for (const x of ['"/s/site.example/x.css"', 'url(/s/a.example/y.css)', 'url("//site.example/dir/img.png")', 'url(data:image/png;base64,AA)', 'url(#g)', 'url(/s/site.example/f.woff2)']) assert.ok(c.includes(x), x + '\n' + c);
+  // 切り抜き(mask)用のSVGは、別サイト扱いになるとブラウザに拒否される
+  assert.equal(rewriteCss('a{mask:url(/i.svg);--x:url("b.svg?v=1#i");c:url(/p.png)}', new Ctx({ url: U, direct: true })), 'a{mask:url(/s/site.example/i.svg);--x:url("b.svg?v=1#i");c:url(//site.example/p.png)}');
 });
 test('JSのlocation差し替え', () => {
   for (const [a, b] of [['window.location.href="/x"', 'window.__wpl.href="/x"'], ['if(location.hostname!="a")location.href=b', 'if(__wpl.hostname!="a")__wpl.href=b'], ['a();location="/x"', 'a();__wpl="/x"'],
@@ -112,6 +114,9 @@ test('全体', async t => {
     if (p === '/d.json') { r.setHeader('content-type', 'application/json'); r.setHeader('accept-ranges', 'bytes'); r.setHeader('last-modified', 'Thu, 01 Jan 2026 00:00:00 GMT'); r.setHeader('x-ae', q.headers['accept-encoding'] || ''); if (q.headers.range) { r.statusCode = 206; r.setHeader('content-range', 'bytes 5-9/4000'); return r.end('56789'); } return r.end('0123456789'.repeat(400)); }
     if (p === '/evil') { r.writeHead(302, { location: 'http://192.168.0.1/admin' }); return r.end(); }
     if (p === '/rebind') { r.writeHead(302, { location: 'http://inner.example/' }); return r.end(); }
+    if (p === '/m.svg') { r.setHeader('content-type', 'image/svg+xml'); return r.end('<svg/>'); }
+    if (/^\/(?:t\.tpl|big\.bin|seg\.ts)$/.test(p)) { r.setHeader('content-type', p === '/t.tpl' ? 'application/vnd.groove-tool-template' : 'application/octet-stream'); return r.end(Buffer.alloc(p === '/big.bin' ? 400000 : 40000, 'a')); }
+    if (p === '/trace') return r.end('fl=1\nip=8.8.4.4\nts=1\n');
     if (p === '/moved') { r.writeHead(301, { location: '/i2?x=1' }); return r.end(); }
     if (p === '/echo') { let b = ''; q.on('data', c => (b += c)); q.on('end', () => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ b, h: q.headers })); }); return; }
     r.statusCode = 404; r.end();
@@ -146,6 +151,9 @@ test('全体', async t => {
   r = await get(rd, S + '/i.png', { 'sec-fetch-dest': 'image' }); assert.equal(r.status, 302); assert.equal(r.headers.location, `https://site.example:${op}/i.png`);
   assert.equal((await get(rd, S + '/v', { 'sec-fetch-dest': 'empty' })).status, 302);
   assert.equal((await get(pi, S + '/i.png', { 'sec-fetch-dest': 'image' })).body.length, 5000);
+  // JSやCSSが中身を読む小さなファイルは中継、大きいものと動画の断片は直接
+  assert.equal((await get(rd, S + '/m.svg', { 'sec-fetch-dest': 'image', 'sec-fetch-mode': 'cors' })).status, 200); assert.equal((await get(rd, S + '/m.svg', { 'sec-fetch-dest': 'image', 'sec-fetch-mode': 'no-cors' })).status, 302);
+  for (const [p, s] of [['/t.tpl', 200], ['/big.bin', 302], ['/seg.ts', 302]]) assert.equal((await get(rd, S + p, { 'sec-fetch-dest': 'empty' })).status, s, p);
   r = await get(pi, S + '/v', { 'sec-fetch-dest': 'video', range: 'bytes=0-9' }); assert.equal(r.status, 206); assert.equal(r.body.toString(), '0123456789');
 
   for (const p of ['/evil', '/rebind']) { r = await get(rd, S + p, { 'sec-fetch-dest': 'document' }); if (r.status === 302) r = await get(rd, r.headers.location, { 'sec-fetch-dest': 'document' }); assert.equal(r.status, 403, p); }
@@ -164,7 +172,10 @@ test('全体', async t => {
 
   await rd.sync(); const saved = (await fs.promises.readFile(path.join(os.tmpdir(), 'wp-' + process.pid, 'usage.txt'), 'utf8')); assert.ok(+saved.split('.')[1] > 0);
   assert.equal((await req(pi.port, '/_/usage')).status, 404);
-  rd.meter.add(4.4e9);
+  // Piは自宅のIPを調べるときに、休止中のRenderを起こさない
+  const p2 = await mk('pi', { RENDER_URL: 'http://127.0.0.1:' + rd.port, IP_URL: `http://127.0.0.1:${op}/trace` }); t.after(() => { p2.server.closeAllConnections(); p2.server.close(); });
+  const seenBy = rd.stats.requests; assert.ok(p2.guard.ipOk('8.8.4.4')); await p2.sync(); assert.equal(rd.stats.requests, seenBy); assert.ok(!p2.guard.ipOk('8.8.4.4'));
+  rd.meter.add(3e9); assert.equal((await get(rd, S + '/t.tpl', { 'sec-fetch-dest': 'empty' })).status, 302, '節約中'); rd.meter.add(1.4e9);
   assert.equal((await get(rd, S + '/', { 'sec-fetch-dest': 'document' })).status, 503); assert.equal((await get(rd, S + '/i.png', { 'sec-fetch-dest': 'image' })).status, 302);
   assert.equal((await get(rd, S + '/', { cookie: rd.ck + '; __wp_pi=1', 'sec-fetch-dest': 'document' })).status, 302);
 

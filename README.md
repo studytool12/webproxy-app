@@ -5,7 +5,7 @@
 ## 配置
 
 1. PCでパスワードを決める: `node src/password.js`。`.env` に復元できない値（`PASSWORD_HASH`）だけが保存される。`.env` はGitに入らない。
-2. Render: 非公開のGitHubリポジトリに置き、`render.yaml` のBlueprintで作る。`PASSWORD_HASH`、`SHARED_SECRET`、`PI_URL` に `.env` と同じ値を入れる。
+2. Render: GitHubリポジトリに置き（公開でも非公開でもよい）、`render.yaml` のBlueprintで作る。`PASSWORD_HASH`、`SHARED_SECRET`、`PI_URL` に `.env` と同じ値を入れる。
 3. Pi: フォルダーと `.env` をコピーし、`bash pi/setup.sh` を実行する。443番が使用中なら `FUNNEL_PORT=8443` を付け、`PI_URL` にも `:8443` を付ける。
 4. iPad: `https://<名前>.onrender.com` を開き、パスワードでログインする。
 
@@ -31,6 +31,7 @@
 
 - 全サイトが1つのドメインを共有するため、開いたページのJSが別サイトの内容を読める可能性がある。銀行や主要アカウントのログインには使わない。
 - Render側で画像と動画を直リンクにするため、その配信元にはiPadのIPが見える。学校側で配信元が遮断されていれば画像は出ない。
+- Renderの無料時間は月750時間で、ワークスペースの全サービスの合計。使い切ると、無料のサービスは月末まで全部止まる。
 - 使用量は概算。正確な値はRenderのダッシュボードで見る。
 
 ## 確認

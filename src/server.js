@@ -18,6 +18,7 @@ const TEXT = /^(?:text\/|application\/(?:[\w.+-]*(?:json|xml|javascript|ecmascri
 const DIRECT_TYPE = /^(?:image|video|audio)\/|^application\/(?:pdf|zip|octet-stream|x-|gzip|vnd\.(?!.*json))/i;
 const EXT = [[/\.(?:png|jpe?g|gif|webp|avif|ico|bmp|svg)$/i, 'image'], [/\.(?:mp4|m4v|mov|webm|m3u8|ts|m4s)$/i, 'video'], [/\.(?:mp3|m4a|aac|ogg|wav|flac)$/i, 'audio'],
   [/\.css$/i, 'style'], [/\.m?js$/i, 'script'], [/\.(?:woff2?|ttf|otf|eot)$/i, 'font']];
+const CLIP = /^(?:video|audio)\//i, isClip = (t, type) => CLIP.test(type) || EXT.some(([re, k]) => /^(?:video|audio)$/.test(k) && re.test(t.pathname));
 const MAX_STATIC = 12e6;
 const hash = b => crypto.createHash('sha1').update(b).digest('base64url').slice(0, 14);
 
@@ -156,7 +157,7 @@ export function createApp(cfg, opt = {}) {
     }
     if (q.headers['service-worker']) return send(r, 403);
     if (!pi) {
-      if (get && (/^(?:image|video|audio)$/.test(dest) && q.headers['sec-fetch-mode'] !== 'same-origin')) return direct(r, t);
+      if (get && (/^(?:image|video|audio)$/.test(dest) && q.headers['sec-fetch-mode'] !== 'same-origin' && !(q.headers['sec-fetch-mode'] === 'cors' && /\.svg$/i.test(t.pathname)))) return direct(r, t);
       if (dest === 'document' && q.method === 'GET' && S.pi && cfg.piUrl) return go(r, `${cfg.piUrl}/_/in?t=${auth.ticket()}&u=${encodeURIComponent(q.url)}`);
       if (lv === 'stop') return doc ? html(q, r, 503, pages.message('今月の通信量を使い切りました', '来月1日にまた使えます。', 'hourglass')) : send(r, 503);
       if (dest === 'font' && eco) return send(r, 404, '', { 'cache-control': 'private,max-age=86400' });
@@ -197,7 +198,9 @@ export function createApp(cfg, opt = {}) {
     if (st === 304) { u.resume(); return head(r, 304, { ...(uh.etag ? { etag: uh.etag } : {}), 'cache-control': 'private,no-cache' }), r.end(); }
     const type = uh['content-type'] || '', enc = uh['content-encoding'] || '', len = +uh['content-length'] || 0;
     if (/^text\/html|application\/xhtml/i.test(type) && (doc || dest === 'object' || dest === 'embed')) return sendHtml(q, r, S, t, u, { out, js, eco, st, type, enc });
-    if (!pi && get && st < 300 && (DIRECT_TYPE.test(type) && !/svg/.test(type) || /^\s*attachment/i.test(uh['content-disposition'] || '') || (len > 1e6 && !TEXT.test(type)))) { u.destroy(); return direct(r, t); }
+    // JSが読むファイルを元サイトへ直接行かせると、ブラウザに拒否される。小さいものだけ中継する
+    const small = dest === 'empty' && len > 0 && len <= (eco ? 3e4 : 3e5) && !isClip(t, type);
+    if (!pi && get && st < 300 && !small && (DIRECT_TYPE.test(type) && !/svg/.test(type) || /^\s*attachment/i.test(uh['content-disposition'] || '') || (len > 1e6 && !TEXT.test(type)))) { u.destroy(); return direct(r, t); }
 
     for (const k of ['content-type', 'content-disposition', 'content-range', 'accept-ranges', 'etag', ...(pi ? ['last-modified'] : [])]) if (uh[k]) out[k] = uh[k];
     if (dest === 'empty') for (const k in uh) if (/^x-/.test(k) && !/^x-(?:powered|cache|served|amz|frame|content|xss|timer|request|runtime|wp)/.test(k) && uh[k].length < 200) out[k] = uh[k];
@@ -285,9 +288,6 @@ export function createApp(cfg, opt = {}) {
         if (!pi || !auth.redeem(url.searchParams.get('t'))) return go(r, u);
         return go(r, u, { 'set-cookie': setCookie(q, '__wp', auth.session(), 5184000) });
       }
-      case '/_/ip': // Piが自宅のグローバルIPを知るため
-        if (pi || !auth.stampOk(q.headers['x-wp-sig'], '/_/ip')) return send(r, 404);
-        return send(r, 200, (q.headers['x-forwarded-for'] || '').split(',')[0].trim());
       case '/_/usage': { // Renderの使用量をPiで保管
         const b = q.method === 'POST' ? (await collect(q, 500)).toString() : '';
         if (!pi || !auth.stampOk(q.headers['x-wp-sig'], '/_/usage', b)) return send(r, 404);
@@ -364,13 +364,17 @@ export function createApp(cfg, opt = {}) {
       x.on('socket', s => meter.track(s, 2000)); x.on('timeout', () => x.destroy(new Error('timeout'))); x.on('error', no); x.end(body || undefined);
     });
   }
+  // 自宅のグローバルIPv4も接続禁止に入れる。Renderに聞くと休止中のRenderが起き、無料の稼働時間を使うので、外の確認ページに聞く
+  const homeIp = () => new Promise((ok, no) => {
+    const x = (cfg.ipUrl.startsWith('https:') ? https : http).get(cfg.ipUrl, { family: 4, timeout: 20000 }, y => collect(y, 4000).then(b => ok(/^ip=([\d.]+)$/m.exec(b)?.[1]), no));
+    x.on('timeout', () => x.destroy(new Error('timeout'))); x.on('error', no);
+  });
   let pushed = 0, synced = false;
   async function sync() {
     try {
       if (pi) {
-        if (!cfg.renderUrl) return;
-        const ip = await peer(cfg.renderUrl, '/_/ip');
-        if (ip) guard.addCidr(ip.includes(':') ? ip + '/56' : ip + '/32');
+        const ip = await homeIp();
+        if (ip) guard.addCidr(ip + '/32');
       } else if (cfg.piUrl && (!synced || meter.total() - pushed > 10e6)) {
         if (!synced) { meter.import(await peer(cfg.piUrl, '/_/usage')); synced = true; }
         await peer(cfg.piUrl, '/_/usage', meter.export()); pushed = meter.total();
@@ -378,7 +382,7 @@ export function createApp(cfg, opt = {}) {
     } catch {}
   }
   const timers = [];
-  function startSync() { sync(); timers.push(setInterval(sync, pi ? 12 * 3600000 : 300000).unref()); }
+  function startSync() { sync(); timers.push(setInterval(sync, pi ? 3600000 : 300000).unref()); }
   server.on('close', () => { timers.forEach(clearInterval); Object.values(net.agents).forEach(a => a.destroy()); });
   return { server, meter, guard, cache, auth, stats, startSync, sync };
 }

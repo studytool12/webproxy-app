@@ -17,6 +17,8 @@ for (const u of process.argv[4] ? process.argv.slice(4) : ['news.yahoo.co.jp/', 
   fail = []; const b0 = await sent(); await cdp('Page.navigate', { url: `${base}/s/${u}` }); await sleep(6000);
   const n = await js(`(()=>{const n=performance.getEntriesByType('navigation')[0],r=performance.getEntriesByType('resource'),im=[...document.images];return {proto:n.nextHopProtocol,ttfb:n.responseStart|0,dcl:n.domContentLoadedEventEnd|0,load:n.loadEventEnd|0,req:r.length,own:r.filter(x=>x.name.startsWith(location.origin)).length,img:im.filter(i=>i.naturalWidth>1).length+'/'+im.length,path:location.pathname.slice(0,40)}})()`);
   console.log(JSON.stringify(n), '中継' + Math.round((await sent() - b0) / 1000) + 'KB', '失敗', fail.length, [...new Set(fail)].join(','));
+  if (process.env.TOP) console.log(await js(`performance.getEntriesByType('resource').concat(performance.getEntriesByType('navigation')).filter(x=>x.name.startsWith(location.origin)).sort((a,b)=>b.transferSize-a.transferSize).slice(0,6).map(x=>(x.transferSize/1000|0)+'KB/'+(x.decodedBodySize/1000|0)+'KB '+x.name.slice(location.origin.length,location.origin.length+110)).join('\\n')`));
+  if (process.env.SHOT) fs.writeFileSync(path.join(process.env.SHOT, u.split('/')[0] + '.jpg'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 60 })).data, 'base64'));
 }
 console.log('5MB', await js(`(async()=>{const t=performance.now(),b=await (await fetch('/s/speed.cloudflare.com/__down?bytes=5000000')).arrayBuffer();return b.byteLength+'B '+((performance.now()-t)/1000).toFixed(2)+'s'})()`));
 await stop();

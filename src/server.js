@@ -370,12 +370,12 @@ export function createApp(cfg, opt = {}) {
     x.on('timeout', () => x.destroy(new Error('timeout'))); x.on('error', no);
   });
   let pushed = 0, synced = false;
-  async function sync() {
+  async function sync(last) {
     try {
       if (pi) {
         const ip = await homeIp();
         if (ip) guard.addCidr(ip + '/32');
-      } else if (cfg.piUrl && (!synced || meter.total() - pushed > 10e6)) {
+      } else if (cfg.piUrl && (last === true || !synced || meter.total() - pushed > 10e6)) {
         if (!synced) { meter.import(await peer(cfg.piUrl, '/_/usage')); synced = true; }
         await peer(cfg.piUrl, '/_/usage', meter.export()); pushed = meter.total();
       }

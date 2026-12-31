@@ -36,6 +36,6 @@
 
 ## 確認
 
-`npm test`、`node test/edge.mjs sw|on|off`（Edgeでの実測）、`node test/bench.mjs <URL> <パスワード>`
+`npm test`、`node test/live.mjs <公開URL>`（実サイトの表示と中継量）、`node test/edge.mjs sw|on|off`（Edgeでの実測）、`node test/bench.mjs <URL> <パスワード>`
 
 アイコンは [Lucide](https://lucide.dev)（`LICENSE-lucide.txt`）。

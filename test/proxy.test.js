@@ -171,6 +171,8 @@ test('全体', async t => {
   const pc = conns; for (let i = 0; i < 10; i++) await get(rd, S + '/echo', { 'sec-fetch-dest': 'empty' }); assert.ok(conns - pc <= 1, '接続再利用');
 
   await rd.sync(); const saved = (await fs.promises.readFile(path.join(os.tmpdir(), 'wp-' + process.pid, 'usage.txt'), 'utf8')); assert.ok(+saved.split('.')[1] > 0);
+  // 休止や再起動の直前は、少ない使用量でもPiに預ける
+  rd.meter.add(2e6); await rd.sync(true); assert.ok(+(await fs.promises.readFile(path.join(os.tmpdir(), 'wp-' + process.pid, 'usage.txt'), 'utf8')).split('.')[1] > 2e6);
   assert.equal((await req(pi.port, '/_/usage')).status, 404);
   // Piは自宅のIPを調べるときに、休止中のRenderを起こさない
   const p2 = await mk('pi', { RENDER_URL: 'http://127.0.0.1:' + rd.port, IP_URL: `http://127.0.0.1:${op}/trace` }); t.after(() => { p2.server.closeAllConnections(); p2.server.close(); });

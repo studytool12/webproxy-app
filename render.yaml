@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: webproxy
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: node -v
+    startCommand: node src/main.js
+    healthCheckPath: /_/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ROLE
+        value: render
+      - key: BUDGET_GB
+        value: "4.5"
+      - key: PASSWORD_HASH
+        sync: false
+      - key: SHARED_SECRET
+        sync: false
+      - key: PI_URL
+        sync: false

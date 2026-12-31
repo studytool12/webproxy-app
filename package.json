@@ -1,0 +1,9 @@
+{
+  "name": "webproxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "password": "node src/password.js",
+    "start": "node src/main.js", "test": "node --test test/*.test.js" }
+}

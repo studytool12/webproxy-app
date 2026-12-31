@@ -1,0 +1,31 @@
+# 動画配信サイト。1行に1つ。サブドメインも対象。「ホスト/パス」も可。
+# 画像の読み込みだけは許可される。Piでは保存後すぐ反映、Renderでは再デプロイで反映。
+youtube.com
+youtu.be
+youtube-nocookie.com
+googlevideo.com
+nicovideo.jp
+nico.ms
+twitch.tv
+ttvnw.net
+tiktok.com
+netflix.com
+nflxvideo.net
+abema.tv
+abema.io
+tver.jp
+hulu.jp
+hulu.com
+primevideo.com
+amazon.co.jp/gp/video
+amazon.com/gp/video
+disneyplus.com
+unext.jp
+dazn.com
+fod.fujitv.co.jp
+lemino.docomo.ne.jp
+dailymotion.com
+vimeo.com
+bilibili.com
+bilibili.tv
+kick.com

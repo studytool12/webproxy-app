@@ -2,22 +2,48 @@
 // 頼みには署名を付ける。Piでも接続先を検査（Guard）するので、LANやNASには届かない。
 import http from 'node:http';
 import https from 'node:https';
+import zlib from 'node:zlib';
 import { firstLine } from './fetcher.js';
-import { head, send } from './reply.js';
+import { head, send, hash } from './reply.js';
+
+// 頼みは1件ごとにRenderの通信量になる。決まり文句の辞書を両側に持ち、違う部分だけを送る。辞書を変えたら、先頭の番号も変える
+const WORDS = Buffer.from('"x-requested-with":"XMLHttpRequest","range":"bytes=0-","upgrade-insecure-requests":"1","content-type":"application/x-www-form-urlencoded;charset=UTF-8","content-type":"application/json","sec-fetch-user":"?1","sec-fetch-mode":"navigate","sec-fetch-dest":"document","accept":"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8","sec-fetch-dest":"iframe","sec-fetch-dest":"empty","sec-fetch-dest":"image","sec-fetch-dest":"font","sec-fetch-site":"none","sec-fetch-site":"cross-site","sec-fetch-site":"same-site","accept":"text/css,*/*;q=0.1","sec-fetch-dest":"style"},"b":1,"w":25000}{"m":"POST","u":"https://www.{"m":"GET","u":"https://.js","h":{"host":"www..com","accept":"*/*","accept-language":"ja-JP,ja;q=0.9","user-agent":"Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1","user-agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15","accept-encoding":"gzip, deflate, br","origin":"https://www.","referer":"https://www..com/","sec-fetch-site":"same-origin","sec-fetch-mode":"cors","sec-fetch-mode":"no-cors","sec-fetch-dest":"script","cookie":""},"b":0,"w":25000,"p":1}'), MARK = 1;
+export const squeeze = line => { const b = zlib.deflateRawSync(line, { dictionary: WORDS, level: 9 }), h = Buffer.alloc(4); h.writeUInt32BE(b.length); h[0] = MARK; return Buffer.concat([h, b]); };
+const signed = b => b.toString('latin1');
+// 先頭の番号と長さを読み、頼みの部分だけを取り出す。残りは本文として読めるように戻す
+async function ask(q, ok) {
+  let b = Buffer.alloc(0), n = 4;
+  for await (const c of q.iterator({ destroyOnReturn: false })) { b = Buffer.concat([b, c]); if (n === 4 && b.length >= 4) { if (b[0] !== MARK) return null; n = 4 + b.readUIntBE(1, 3); if (n > 3e5) return null; } if (n > 4 && b.length >= n) break; }
+  if (n === 4 || b.length < n || !ok(signed(b.subarray(0, n)))) return null;
+  if (b.length > n) q.unshift(b.subarray(n));
+  return JSON.parse(zlib.inflateRawSync(b.subarray(4, n), { dictionary: WORDS, maxOutputLength: 3e5 }).toString());
+}
+
+// Cookieのような長い値は、同じものを何度も送らない。2回目からは短い番号だけを送り、Piが覚えている値に戻す
+const LONG = 60, LIMIT = 400;
+const trim = m => { while (m.size > LIMIT) m.delete(m.keys().next().value); };
+const short = (h, sent) => Object.fromEntries(Object.entries(h).map(([k, v]) => { if (typeof v !== 'string' || v.length < LONG) return [k, v]; const n = hash(v); return [k, sent.has(n) ? { r: n } : v]; }));
+const learn = (h, sent) => { for (const v of Object.values(h)) if (typeof v === 'string' && v.length >= LONG) { const n = hash(v); sent.delete(n); sent.set(n, v); } trim(sent); };
+// 覚えていない番号があれば null
+export function restore(h, kept) {
+  const out = {}; for (const [k, v] of Object.entries(h)) { const x = v?.r !== undefined ? kept.get(v.r) : v; if (x === undefined) return null; out[k] = x; }
+  learn(out, kept); return out;
+}
 
 export class Relay {
   constructor(base, auth, meter) {
-    this.url = new URL('/_/relay', base); this.auth = auth; this.meter = meter; this.until = 0;
+    this.url = new URL('/_/relay', base); this.auth = auth; this.meter = meter; this.until = 0; this.sent = new Map();
     this.lib = this.url.protocol === 'https:' ? https : http; this.agent = new this.lib.Agent({ keepAlive: true, maxSockets: 32, maxFreeSockets: 8, timeout: 60000 });
   }
   up() { return Date.now() >= this.until; }
   ok() { this.until = 0; }
   down(ms = 60000) { this.until = Date.now() + ms; }
   close() { this.agent.destroy(); }
-  open(u, { method = 'GET', headers = {}, body = null, signal, wait = 25000 } = {}) {
-    const line = JSON.stringify({ m: method, u: u.href, h: headers, b: body ? 1 : 0, w: wait });
+  open(u, { method = 'GET', headers = {}, body = null, signal, wait = 25000, make = false, full = false } = {}) {
+    // 本文つきは送り直せないので、番号を使わない
+    const line = squeeze(JSON.stringify({ m: method, u: u.href, h: full || body ? headers : short(headers, this.sent), b: body ? 1 : 0, w: wait, ...(make ? { p: 1 } : {}) }));
     return new Promise((ok, no) => {
-      const x = this.lib.request(this.url, { method: 'POST', agent: this.agent, signal, headers: { 'x-wp-sig': this.auth.stamp('/_/relay', line), 'content-type': 'application/octet-stream' } });
+      const x = this.lib.request(this.url, { method: 'POST', agent: this.agent, signal, headers: { 'x-wp-sig': this.auth.stamp('/_/relay', signed(line)) } });
       const lost = e => { clearTimeout(timer); if (!signal?.aborted) this.down(); no(e); }, timer = setTimeout(() => x.destroy(new Error('Piが応答しない')), wait + 5000);
       x.once('socket', s => this.meter.track(s, 2000)); x.once('error', lost);
       x.once('response', async y => {
@@ -25,12 +51,13 @@ export class Relay {
         if (y.statusCode !== 200) { y.resume(); return lost(new Error('Piが断った ' + y.statusCode)); }
         try {
           const o = JSON.parse((await firstLine(y, 3e5)).line); this.ok();
+          if (o.n) { y.resume(); this.sent.clear(); return full ? no(new Error('Piが頼みを読めない')) : ok(this.open(u, { method, headers, signal, wait, make, full: true })); }
+          learn(headers, this.sent);
           if (!o.s) { y.resume(); return no(Object.assign(new Error(o.e || '元サイトとの通信に失敗'), o.c ? { code: o.c } : {}, { status: o.t || (o.c ? undefined : 502) })); }
-          y.statusCode = o.s; y.headers = o.h; ok(y);
+          y.statusCode = o.s; y.headers = o.h; y.made = o.x; ok(y);
         } catch (e) { lost(e); }
       });
-      x.write(line + '\n');
-      if (body?.pipe) { body.on('error', e => x.destroy(e)); body.pipe(x); } else x.end(body || undefined);
+      if (!body) x.end(line); else { x.write(line); if (body.pipe) { body.on('error', e => x.destroy(e)); body.pipe(x); } else x.end(body); }
     });
   }
 }
@@ -56,14 +83,18 @@ export function serveTunnel(q, s, first, { auth, guard }) {
   x.end();
 }
 
-export async function serveRelay(q, r, { auth, net, guard }) {
+export async function serveRelay(q, r, { auth, net, guard, maker, kept }) {
   if (q.method !== 'POST' || !/^\d+\.[\w-]+$/.test(q.headers['x-wp-sig'] || '')) return send(r, 404);
-  const { line } = await firstLine(q, 3e5).catch(() => ({ line: '' }));
-  if (!line || !auth.stampOk(q.headers['x-wp-sig'], '/_/relay', line)) return send(r, 404);
-  const o = JSON.parse(line), ac = new AbortController(), say = x => JSON.stringify(x) + '\n', h = { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' };
+  const o = await ask(q, s => auth.stampOk(q.headers['x-wp-sig'], '/_/relay', s)).catch(() => null);
+  if (!o) return send(r, 404);
+  const ac = new AbortController(), say = x => JSON.stringify(x) + '\n', h = { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' };
   r.on('close', () => { if (!r.writableFinished) ac.abort(); });
   try {
-    const u = await net.open(guard.check(new URL(o.u)), { method: o.m, headers: o.h, body: o.b ? q : null, signal: ac.signal, wait: o.w });
+    o.h = restore(o.h, kept); if (!o.h) return send(r, 200, say({ n: 1 }), h);
+    const t = guard.check(new URL(o.u)), give = (e, h2) => { head(r, 200, h); r.write(say({ s: 200, h: h2, x: { type: e.type, enc: e.enc, etag: e.etag, cors: e.cors } })); r.end(e.body); }, old = o.p && maker.get(t);
+    if (old) return give(old, old.headers);
+    const u = await net.open(t, { method: o.m, headers: o.h, body: o.b ? q : null, signal: ac.signal, wait: o.w });
+    if (o.p && u.statusCode === 200) return give(await maker.run(u, t, !!o.h.cookie), u.headers);
     head(r, 200, h); r.write(say({ s: u.statusCode, h: u.headers }));
     u.on('error', () => r.destroy()); u.on('aborted', () => r.destroy()); u.pipe(r);
   } catch (e) { if (r.destroyed) return; send(r, 200, say({ s: 0, e: e.status ? e.message : '', t: e.status, c: e.code }), h); }

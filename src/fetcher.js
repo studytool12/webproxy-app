@@ -34,12 +34,12 @@ export function decoder(enc) {
   if (enc === 'deflate') return zlib.createInflate();
   return null;
 }
-const brOpt = (q, size) => ({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: q, [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT, ...(size ? { [zlib.constants.BROTLI_PARAM_SIZE_HINT]: size } : {}) } });
+const brOpt = (q, size, win) => ({ params: { ...(win ? { [zlib.constants.BROTLI_PARAM_LGWIN]: win } : {}), [zlib.constants.BROTLI_PARAM_QUALITY]: q, [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT, ...(size ? { [zlib.constants.BROTLI_PARAM_SIZE_HINT]: size } : {}) } });
 export function encoder(enc, q) { return enc === 'br' ? zlib.createBrotliCompress(brOpt(q)) : zlib.createGzip({ level: 6 }); }
-export function pack(buf, enc, q) {
+export function pack(buf, enc, q, win) {
   return new Promise((ok, no) => {
     const cb = (e, r) => (e ? no(e) : ok(r));
-    if (enc === 'br') zlib.brotliCompress(buf, brOpt(q, buf.length), cb); else zlib.gzip(buf, { level: 6 }, cb);
+    if (enc === 'br') zlib.brotliCompress(buf, brOpt(q, buf.length, win), cb); else zlib.gzip(buf, { level: 6 }, cb);
   });
 }
 export function unpack(buf, enc, max = 32e6) {

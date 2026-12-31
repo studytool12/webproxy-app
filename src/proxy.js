@@ -1,14 +1,13 @@
 // 中継本体。札を確かめ、ページの移動・部品の読み込み・JSの通信を、本物のブラウザと同じ決まりで元サイトへ送る。
 // 札 /~F~印/ は「生成元Fの文書が出した要求」を表す。ページはすべて生成元のない隔離枠で動き、Cookieには直接触れない。
-import { Ctx, HtmlRewriter, rewriteCss, upTo, toProxy } from './rewrite.js';
-import { rewriteJs } from './js.js';
+import { Ctx, HtmlRewriter, toProxy } from './rewrite.js';
+import { TEXT, lifeOf, make } from './static.js';
 import { siteOf, codeOf, originOf, hostOf, peek } from './site.js';
 import { decoder, encoder, pack, unpack, collect, firstLine } from './fetcher.js';
 import { Jar } from './cookies.js';
 import { hash, secure, originOfSelf, encOf, head, send, go, html, fail, framed } from './reply.js';
 import * as pages from './pages.js';
 
-const TEXT = /^(?:text\/|application\/(?:[\w.+-]*(?:json|xml|javascript|ecmascript)|wasm|manifest))|\+(?:json|xml)|image\/svg/i;
 const BINARY = /^(?:image|video|audio|font)\/|^application\/(?:pdf|zip|octet-stream|x-|gzip|wasm|vnd\.(?!.*json))/i;
 const HTML = /^(?:text\/html|application\/xhtml)/i, MEDIA = /^(?:image|video|audio)$/;
 const EXT = [[/\.(?:png|jpe?g|gif|webp|avif|ico|bmp|svg)$/i, 'image'], [/\.(?:mp4|m4v|mov|webm|m3u8|ts|m4s)$/i, 'video'], [/\.(?:mp3|m4a|aac|ogg|wav|flac)$/i, 'audio'],
@@ -71,28 +70,14 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
     return p;
   }
   async function loadStatic(t, headers, part, st) {
-    const u = await open(t, { headers, signal: AbortSignal.timeout(60000) }, st);
+    const u = await open(t, { headers, signal: AbortSignal.timeout(60000), make: true }, st);
     if (st) st.jar.store(part, t, u.headers['set-cookie']);
-    const cc = u.headers['cache-control'] || '', age = +(/(?:^|[\s,])max-age=(\d+)/.exec(cc)?.[1] ?? 0), priv = /no-store|private/i.test(cc);
-    const base = { ttl: Math.min(Math.max(age * 1000, 600000), 7 * 864e5), keep: !(priv && headers.cookie) && !/no-store/i.test(cc), age: /no-store|no-cache/i.test(cc) ? 0 : Math.max(age, 86400) };
+    const base = lifeOf(u.headers, headers.cookie);
     if (u.statusCode >= 300 && u.statusCode < 400 && u.headers.location) { u.resume(); return { ...base, status: 302, next: guard.check(new URL(u.headers.location, t)), ttl: 3600000, age: 3600 }; }
     if (u.statusCode !== 200) { u.resume(); return { status: u.statusCode, keep: false, age: 0 }; }
-    let type = u.headers['content-type'] || 'application/octet-stream', enc = u.headers['content-encoding'] || '';
-    let raw = await collect(u, MAX_STATIC), etag = u.headers.etag || '';
-    const css = /text\/css/i.test(type);
-    if (css || /javascript|ecmascript/i.test(type)) {
-      const src = (await unpack(raw, enc)).toString('latin1'), root = upTo(t);
-      const out = css ? rewriteCss(src, new Ctx({ url: t, root, direct: !pi, trim: !pi })) : jsOf(src, t, root);
-      if (out !== src) { raw = Buffer.from(out, 'latin1'); enc = ''; etag = ''; }
-    }
-    // Renderはgzipを再圧縮してでも小さくする。Piは速さを優先してそのまま渡す。
-    if (TEXT.test(type) && raw.length > 200 && enc !== 'br' && (!enc || !pi)) {
-      const plain = await unpack(raw, enc), b = await pack(plain, 'br', pi ? 5 : +process.env.BR_Q || (plain.length > 1.5e6 ? 5 : 6));
-      if (b.length < raw.length || !enc) { raw = b; enc = 'br'; }
-    }
-    return { ...base, status: 200, type, enc, body: raw, etag: etag || `"p-${hash(raw)}"`, cors: /\borigin\b/i.test(u.headers.vary || '') ? '' : u.headers['access-control-allow-origin'] }; // 相手によって許可を変える所は、隔離枠からの直接の読み込みを断ることがある
+    const x = u.made ? { ...u.made, body: await collect(u, MAX_STATIC) } : await make(u, t, { lean: !pi, again: !pi, quality: n => (pi ? 5 : +process.env.BR_Q || (n > 1.5e6 ? 5 : 6)) });
+    return { ...base, status: 200, ...x };
   }
-  const jsOf = (src, t, root) => new Ctx({ url: t, root }).code(src);
   // HTMLを読みながら、必要になるCSS/JSを並行で先に取っておく（受信は無料）
   function warmer(q, tk, st) {
     let n = 0;

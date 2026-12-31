@@ -6,7 +6,7 @@ export const hash = b => crypto.createHash('sha1').update(b).digest('base64url')
 export const secure = q => q.headers['x-forwarded-proto'] === 'https' || !/^(?:localhost|127\.0\.0\.1)(?::|$)/.test(q.headers.host || '');
 export const originOfSelf = q => `http${secure(q) ? 's' : ''}://${q.headers.host}`;
 export const encOf = q => { const a = q.headers['accept-encoding'] || ''; return /\bbr\b/.test(a) ? 'br' : /\bgzip\b/.test(a) ? 'gzip' : ''; };
-export const head = (r, s, h) => { r.sendDate = false; r.writeHead(s, h); };
+export const head = (r, s, h) => { r.sendDate = false; if (r.shouldKeepAlive) r.removeHeader('connection'); r.writeHead(s, h); };
 export const send = (r, s, body = '', h = {}) => { const b = Buffer.from(body); head(r, s, { 'content-length': b.length, ...h }); r.end(r.req.method === 'HEAD' ? '' : b); };
 export const go = (r, loc, h = {}, s = 302) => send(r, s, '', { location: loc, 'cache-control': 'no-store', ...h });
 export const fail = (status, message) => Object.assign(new Error(message), { status });

@@ -12,6 +12,7 @@ import { parseCookies, seal, unseal } from './cookies.js';
 import { Fetcher, collect } from './fetcher.js';
 import { createProxy, CORS } from './proxy.js';
 import { Relay, serveRelay, serveTunnel } from './relay.js';
+import { Maker } from './static.js';
 import { Sockets } from './socket.js';
 import { Asset, source } from './bundle.js';
 import { secure, originOfSelf, head, send, go, html, json, fail, framed, OWN } from './reply.js';
@@ -23,6 +24,7 @@ export function createApp(cfg, opt = {}) {
   const auth = new Auth(cfg.passwordHash, cfg.secret, cfg.adminHash), set = new Settings(cfg, auth), meter = new Meter(cfg, auth);
   const net = new Fetcher(guard, meter), cache = new Lru(cfg.cacheBytes), tokens = new Tokens(auth);
   const stats = { requests: 0, hits: 0, direct: 0, warmed: 0 };
+  const maker = pi ? new Maker(cache) : null, longs = new Map();
   const relay = !pi && cfg.piUrl ? new Relay(cfg.piUrl, auth, meter) : null;
   const JS = 'text/javascript; charset=utf-8', files = {
     '/_/c.js': new Asset(`(()=>{'use strict';\n${source(['js.js', 'rewrite.js'])}\n{\n${source(['client/env.js', 'client/net.js', 'client/dom.js'])}\n}})()`, JS),
@@ -74,7 +76,7 @@ export function createApp(cfg, opt = {}) {
         }
         return send(r, 200, old);
       }
-      case '/_/relay': return pi ? serveRelay(q, r, { auth, net, guard }) : send(r, 404);
+      case '/_/relay': return pi ? serveRelay(q, r, { auth, net, guard, maker, kept: longs }) : send(r, 404);
     }
     return false;
   }
@@ -204,5 +206,5 @@ export function createApp(cfg, opt = {}) {
   const timers = [];
   function startSync() { sync(); timers.push(setInterval(sync, pi ? 3600000 : 300000).unref()); }
   server.on('close', () => { timers.forEach(clearInterval); Object.values(net.agents).forEach(a => a.destroy()); relay?.close(); });
-  return { server, meter, guard, cache, auth, set, stats, tokens, proxy, relay, startSync, sync };
+  return { server, meter, guard, cache, auth, set, stats, tokens, proxy, relay, kept: longs, startSync, sync };
 }

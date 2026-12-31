@@ -78,7 +78,9 @@ test('部品: 直接誘導・保存・札のない中身', async t => {
   assert.equal(new URL(`../../h/site.example:${w.op}/c.css`, 'http://x' + S + '/b.css').pathname, S + '/c.css');
   assert.equal(un(await d.part(S + '/j.js', 'script')), `__wpl.href;import(__wp.m("../../h/site.example:${w.op}","/z.js"))`);
   r = await d.part(S + '/i.png', 'image'); assert.equal(r.status, 302); assert.equal(r.headers.location, `https://site.example:${w.op}/i.png`);
-  assert.equal((await d.part(S.replace('/h/', '/i/h/') + '/pic', 'image')).body.length, 5000, 'ログインが要る小さい画像'); assert.equal((await d.part(S.replace('/h/', '/i/h/') + '/doc.pdf', 'image')).status, 302);
+  assert.equal((await d.part(S.replace('/h/', '/i/h/') + '/pic', 'image')).body.length, 5000, 'ログインが要る小さい画像'); assert.equal((await d.part(S.replace('/h/', '/i/h/') + '/doc.pdf', 'image')).status, 302); assert.equal((await d.part(S.replace('/h/', '/i/h/') + '/corp.png', 'image')).body.length, 4000, '他からの表示を断る画像');
+  assert.equal((await d.api(S + '/fat')).status, 200, '大きなヘッダー');
+  assert.equal((await d.part(S + '/any.woff2', 'font')).status, 302); assert.equal((await d.part(S + '/some.woff2', 'font')).body.length, 3000, '相手を選ぶフォントは中継');
   assert.equal((await d.part(S + '/v', 'video')).status, 302); assert.equal((await q.part(P + '/i.png', 'image')).body.length, 5000);
   r = await q.part(P + '/v', 'video', { range: 'bytes=0-9' }); assert.equal(r.status, 206); assert.equal(r.text, '0123456789');
   assert.equal((await d.part(S + '/m.svg', 'image', { 'sec-fetch-mode': 'cors' })).status, 200); assert.equal((await d.part(S + '/m.svg', 'image')).status, 302);
@@ -105,7 +107,9 @@ test('JSの通信: 生成元の確認・詰めた要求・転送', async t => {
   assert.equal((await d.pack(O.replace('/h/', '/p/h/') + '/d.json', { o: 'no-cors' })).wp.t, 'opaque'); assert.equal((await d.pack(S.replace('/h/', '/p/h/') + '/moved', { r: 'manual' })).wp.t, 'opaqueredirect'); assert.equal((await d.pack(S.replace('/h/', '/p/h/') + '/moved', { r: 'error' })).wp.e, 'redirect');
   for (const x of ['/evil', '/rebind']) { r = await d.api(S + x); assert.equal(r.status, 403, x); assert.equal(r.wp.e, 'block'); }
   // 小さいファイルは中継、大きいもの・誰でも読めるものは元サイトから直接
-  assert.equal((await d.api(S + '/t.tpl')).body.length, 40000); assert.equal((await d.api(S + '/big.bin')).wp.d, `https://site.example:${w.op}/big.bin`); assert.equal((await d.pack(S.replace('/h/', '/p/h/') + '/big.bin', { f: 1 })).body.length, 400000);
+  assert.equal((await d.api(S + '/t.tpl')).body.length, 40000); assert.equal((await d.api(S + '/big.bin')).body.length, 400000, '直接では読めないものは1回で中継'); for (const p of ['open', 'vary']) assert.equal((await d.api(S + `/${p}.bin`)).wp.d, `https://site.example:${w.op}/${p}.bin`);
+  const wasm = await d.api(S + '/x.wasm'); assert.equal(wasm.status, 200); assert.equal(wasm.wp.d, undefined); assert.equal(wasm.headers['content-type'], 'application/wasm');
+  assert.equal((await d.api(S + '/hold.json')).headers['cache-control'], 'private,max-age=300'); for (const p of ['/mine.json', '/d.json']) assert.equal((await d.api(S + p)).headers['cache-control'], 'no-store'); assert.equal((await d.pack(S.replace('/h/', '/p/h/') + '/big.bin', { f: 1 })).body.length, 400000);
   const pc = w.log.conns; for (let i = 0; i < 10; i++) await d.api(S + '/echo'); assert.ok(w.log.conns - pc <= 1, '接続再利用');
   // document.cookie への書き込み
   r = await d.api(d.root('site.example') + 'd/c', {}, { method: 'POST', body: JSON.stringify({ u: `http://site.example:${w.op}/x/`, c: ['js=1; path=/', 'sid=evil; path=/', 'h=1; HttpOnly'], g: 1 }) });

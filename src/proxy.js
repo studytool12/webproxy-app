@@ -90,7 +90,7 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
       const plain = await unpack(raw, enc), b = await pack(plain, 'br', pi ? 5 : +process.env.BR_Q || (plain.length > 1.5e6 ? 5 : 6));
       if (b.length < raw.length || !enc) { raw = b; enc = 'br'; }
     }
-    return { ...base, status: 200, type, enc, body: raw, etag: etag || `"p-${hash(raw)}"`, cors: u.headers['access-control-allow-origin'] };
+    return { ...base, status: 200, type, enc, body: raw, etag: etag || `"p-${hash(raw)}"`, cors: /\borigin\b/i.test(u.headers.vary || '') ? '' : u.headers['access-control-allow-origin'] }; // 相手によって許可を変える所は、隔離枠からの直接の読み込みを断ることがある
   }
   const jsOf = (src, t, root) => new Ctx({ url: t, root }).code(src);
   // HTMLを読みながら、必要になるCSS/JSを並行で先に取っておく（受信は無料）
@@ -303,12 +303,12 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
   }
   // Renderでは、画像と動画は元サイトから直接受け取らせる（送信は0）。直接では見えない小さい画像だけ中継する
   async function picture(q, r, tk, t, st, dest, lv) {
-    const wide = set.v.images === 'retry', own = siteOf(t.host) === tk.site && st?.jar.header(tk.part, t);
-    if (dest !== 'image' || tk.flag !== 'i' || !st || lv === 'stop' || !(wide || own)) return direct(r, t);
+    const wide = set.v.images === 'retry', mine = siteOf(t.host) === tk.site, own = mine && st?.jar.header(tk.part, t);
+    if (dest !== 'image' || tk.flag !== 'i' || !st || lv === 'stop' || !(wide || mine)) return direct(r, t);
     const max = lv !== 'normal' ? 6e4 : wide ? 1e6 : 3e5, u = await open(t, { headers: partHeaders(q, t, tk, st, 'image'), signal: abortOn(r) }, st), len = +u.headers['content-length'] || 0;
     st.jar.store(tk.part, t, u.headers['set-cookie']);
     if (u.statusCode >= 300 && u.statusCode < 400 && u.headers.location) { u.resume(); return go(r, toProxy(guard.check(new URL(u.headers.location, t)), tk.root + 'i/'), CORS); }
-    if (u.statusCode !== 200 || len > max || !/^image\//i.test(u.headers['content-type'] || '')) { u.destroy(); return direct(r, t, { 'cache-control': 'no-store' }); }
+    if (u.statusCode !== 200 || len > max || !(wide || own || u.headers['cross-origin-resource-policy']) || !/^image\//i.test(u.headers['content-type'] || '')) { u.destroy(); return direct(r, t, { 'cache-control': 'no-store' }); }
     const b = await collect(u, max).catch(() => null);
     if (!b) return direct(r, t, { 'cache-control': 'no-store' });
     send(r, 200, b, { 'content-type': u.headers['content-type'], 'cache-control': /no-store|no-cache/i.test(u.headers['cache-control'] || '') ? 'no-store' : 'private,max-age=3600', 'content-security-policy': 'sandbox', ...(u.headers['content-encoding'] ? { 'content-encoding': u.headers['content-encoding'] } : {}), ...CORS });
@@ -383,8 +383,9 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
     if (m.o === 'no-cors' && cross) { u.destroy(); return tell(r, 200, { ...w, t: 'opaque' }); }
     if (cross) w.t = 'cors';
     // JSが読む画像や音は、誰でも読めるものなら元サイトから直接受け取らせる。読めなかったときだけ、もう一度ここへ来る（m.f）
-    const bin = BINARY.test(type) && !/svg/i.test(type), max = lv === 'normal' ? (m.f ? 5e6 : 3e5) : 3e4;
-    if (!pi && sc === 200 && method === 'GET' && bin && ((uh['access-control-allow-origin'] === '*' && size > 2e4 && !m.f) || !size || size > max)) {
+    // 読み取りの許可がないものは直接では必ず失敗するので、初めから中継する
+    const open1 = uh['access-control-allow-origin'] === '*', shut = !open1 && !/origin/i.test(uh.vary || ''), far = m.f || shut, bin = BINARY.test(type) && !/svg/i.test(type) && !(/wasm/i.test(type) && shut && size && size < 8e6), max = lv === 'normal' ? (far ? 5e6 : 3e5) : 3e4;
+    if (!pi && sc === 200 && method === 'GET' && bin && ((open1 && size > 2e4 && !m.f) || !size || size > max)) {
       const direct = { ...w, d: `https://${t.host}${t.pathname}${t.search}` };
       if (size && !m.f) { u.destroy(); return tell(r, 200, direct); }
       const b = await collect(u, max).catch(() => null);
@@ -393,7 +394,9 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
       return send(r, sc, b, { ...told(w), 'content-type': type, ...(uh['content-encoding'] ? { 'content-encoding': uh['content-encoding'] } : {}) });
     }
     w.h = pass1(uh, cross);
-    return body(q.method === 'POST' && method === 'HEAD' ? { method: 'HEAD', headers: q.headers } : q, r, u, { ...told(w), ...(type ? { 'content-type': type } : {}) }, type);
+    // 元サイトが覚えてよいと言う読み込みは、ブラウザにも覚えさせて次の通信をなくす
+    const cc = uh['cache-control'] || '', age = q.method === 'GET' && sc === 200 && !w.c && !w.k && !moved && !/no-store|no-cache/i.test(cc) && /^(?:accept-encoding|origin|[\s,])*$/i.test(uh.vary || '') ? +/max-age=(\d+)/.exec(cc)?.[1] || 0 : 0;
+    return body(q.method === 'POST' && method === 'HEAD' ? { method: 'HEAD', headers: q.headers } : q, r, u, { ...told(w), ...(type ? { 'content-type': type } : {}), ...(age ? { 'cache-control': `private,max-age=${age}` } : {}) }, type);
   }
   // ページのJSに見せるヘッダー。別の生成元からは、相手が許したものだけ
   function pass1(uh, cross) {

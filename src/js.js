@@ -8,7 +8,7 @@ const WORDS = new Map(Object.entries({ return: KW, typeof: KW, instanceof: KW, i
   var: DECL, let: DECL, const: DECL, function: DECL, class: DECL, import: IMP, from: FROM }));
 const WIN = new Set(['window', 'self', 'globalThis', 'frames']);
 const F_CTRL = 1, F_CLASS = 2, F_OBJ = 4;
-const META = /import\s*\.\s*meta\s*\.\s*url(?![\w$])/y, CALLED = /\s*\)\s*\(/y, ELSE = /(?:else|do)\s*$/;
+const META = /import\s*\.\s*meta\s*\.\s*(?:url(?![\w$])|resolve\s*\(\s*(?!\)))/y, CALLED = /\s*\)\s*\(/y, ELSE = /(?:else|do)\s*$/;
 
 // この名前の変数や引数を、ファイルのどこかで作っているか
 function declared(s, name) {
@@ -75,7 +75,11 @@ export function rewriteJs(s, { spec, root = '' } = {}) {
       }
     } else if (k === IMP) {
       META.lastIndex = i;
-      if (META.test(s)) { put(i, META.lastIndex, '__wp.u(import.meta.url)'); step(WORD); return META.lastIndex; }
+      if (META.test(s)) {
+        // import.meta.resolve は対応表（importmap）を引く。引数を包むので、開き括弧から先は普通に読ませる
+        const at = s.indexOf('(', i); if (at > 0 && at < META.lastIndex) { put(i, at, '__wp.r(import.meta)'); step(WORD); return at; }
+        put(i, META.lastIndex, '__wp.u(import.meta.url)'); step(WORD); return META.lastIndex;
+      }
       if (s.charCodeAt(next(j)) === 40) ins = `__wp.m(${JSON.stringify(root)},`;
     } else if (w === 'class') cls = st.length;
     chain = k === DEL || (chain && k === WORD);

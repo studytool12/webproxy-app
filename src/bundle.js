@@ -13,6 +13,6 @@ export class Asset {
   constructor(text, type) { this.raw = Buffer.from(text); this.type = type; this.hash = hash(this.raw); this.packed = {}; }
   async reply(q, r) {
     const e = encOf(q), b = e ? await (this.packed[e] ||= pack(this.raw, e, 11)) : this.raw;
-    send(r, 200, b, { 'content-type': this.type, 'cache-control': 'public,max-age=31536000,immutable', 'x-content-type-options': 'nosniff', ...(e ? { 'content-encoding': e } : {}) });
+    send(r, 200, b, { 'content-type': this.type, 'access-control-allow-origin': '*', 'cache-control': 'public,max-age=31536000,immutable', 'x-content-type-options': 'nosniff', ...(e ? { 'content-encoding': e } : {}) });
   }
 }

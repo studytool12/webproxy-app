@@ -21,7 +21,7 @@ test('location: 同名の変数があるとき', () => {
 });
 test('top・eval・import', () => {
   eq([['if(top!==self)a()', 'if(__wp.y(top)!==self)a()'], ['self!=top', 'self!=__wp.y(top)'], ['window.top===window.self', 'window.__wpt===window.self'], ['top.location=self.location', '__wp.y(top).__wpl=self.__wpl'], ['window.self.top.x', 'window.self.__wpt.x'],
-    ['eval(a+(b))', 'eval(__wp.e(a+(b)))'], ['(0,eval)(a)', '(0,eval)(__wp.e(a))'], ['window.eval(a)', 'window.eval(__wp.e(a))'], ['eval(eval(location.a)+eval(b))', 'eval(__wp.e(eval(__wp.e(__wpl.a))+eval(__wp.e(b))))'], ['import(a)', 'import(__wp.m("",a))'], ['import.meta.url', '__wp.u(import.meta.url)'],
+    ['eval(a+(b))', 'eval(__wp.e(a+(b)))'], ['(0,eval)(a)', '(0,eval)(__wp.e(a))'], ['window.eval(a)', 'window.eval(__wp.e(a))'], ['eval(eval(location.a)+eval(b))', 'eval(__wp.e(eval(__wp.e(__wpl.a))+eval(__wp.e(b))))'], ['import(a)', 'import(__wp.m("",a))'], ['import.meta.url', '__wp.u(import.meta.url)'], ['import.meta.resolve?new URL(import.meta.resolve(e)):import.meta.resolve("/a"+(b))', 'import.meta.resolve?new URL(__wp.r(import.meta)(e)):__wp.r(import.meta)("/a"+(b))'],
     ['const {top,location}=window', 'const {top,location}=__wp.w(window)']]);
   same(['a.top=1;b.top.c', '({top:1,left:2})', 'var top=a.top', 'top=5', 'x.eval(a)', 'x.import(a)', '({import(a){return a}})', 'class A{b(){}eval(a){return a}static eval({a:b,c}){}}', 'import.meta.env.X', 'const {a}=window']);
   const spec = v => (v[0] === '/' ? '../s' + v : v);

@@ -13,7 +13,7 @@ export class Fetcher {
     this.guard.check(u);
     const once = () => new Promise((ok, no) => {
       const lib = u.protocol === 'https:' ? https : http;
-      const r = lib.request(u, { method, headers, agent: this.agents[u.protocol], signal });
+      const r = lib.request(u, { method, headers, agent: this.agents[u.protocol], signal, maxHeaderSize: 131072 });
       const timer = setTimeout(() => r.destroy(Object.assign(new Error('元サイトが応答しない'), { status: 504 })), wait);
       r.once('socket', s => this.meter.track(s, u.protocol === 'https:' ? 2000 : 0));
       r.once('response', res => { clearTimeout(timer); res.on('error', () => {}); ok(res); });

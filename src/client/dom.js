@@ -72,6 +72,8 @@ if (D) {
   hook(CSSStyleDeclaration.prototype, 'setProperty', (s, [k, v, p], f) => f.call(s, k, v == null ? v : css(v), p ?? ''));
   for (const o of new Set([CSSStyleDeclaration.prototype, Object.getPrototypeOf(D.documentElement.style)])) for (const k of ['cssText', 'background', 'backgroundImage', 'background-image', 'mask', 'maskImage', 'webkitMask', 'webkitMaskImage', 'listStyleImage', 'listStyle', 'borderImage', 'borderImageSource', 'cursor', 'content', 'filter']) prop(o, k, back, v => (v == null ? v : css(v)));
 
+  make('FontFace', (T, [n, s, ...a], N) => Reflect.construct(T, [n, typeof s === 'string' ? css(s) : s, ...a], N));
+
   // ---- 窓。別の枠は、本物の「別サイトの窓」と同じだけ見せる ----
   const NTOP = W.top, npost = W.postMessage, WRAP = new WeakMap(), VW = new Map();
   const nparent = desc(W, 'parent')?.get?.call(W) ?? W.parent, nopen = W.open, nlen = () => W.length;
@@ -142,6 +144,27 @@ if (D) {
   onShell.pw = m => deliver(m, vwin(m.w));
   const onMsg = e => { const s = es.get.call(e); if (!s || s === W || !e.isTrusted) return; e.stopImmediatePropagation(); const d = e.data; if (d && d.wp === 'pm' && typeof d.i === 'string') { claims.set(d.i, s); tell({ t: 'claim', i: d.i }); later(() => claims.delete(d.i), 10000); } };
 
+  // ---- 別ファイルのSVGアイコン（<use href="絵.svg#名前">）。隔離枠では読めないので、使う絵だけを文書の中に写す ----
+  const USES = D.getElementsByTagName('use'), SHEETS = new Map(), XL = 'http://www.w3.org/1999/xlink', ngetNS = EP.getAttributeNS, NEXT = new WeakMap(); let host = null, ut = 0;
+  const sheet = u => { let s = SHEETS.get(u); if (!s) SHEETS.set(u, s = { n: SHEETS.size, ids: new Set(), doc: nfetch(toP(u), { credentials: 'include' }).then(async r => { if (!r.ok) throw 0; const t = await r.text(), d = new DOMParser().parseFromString(t, 'image/svg+xml'), m = new Map(); for (const x of d.querySelectorAll('[id]')) m.set(x.id, x); return m; }) }); return s; };
+  function lend(s, m, id) {
+    const x = m.get(id); if (!x || s.ids.has(id)) return !!x; s.ids.add(id);
+    const c = D.importNode(x, true), all = [c, ...c.querySelectorAll('*')], name = i => `wpu${s.n}-${i}`;
+    for (const e of all) { if (e.localName === 'script') { e.remove(); continue; } if (e.id) { s.ids.add(e.id); e.id = name(e.id); } for (const a of [...e.attributes]) { const v = a.value.replace(/url\(\s*["']?#([^"')]+)["']?\s*\)/g, (q, i) => { lend(s, m, i); return `url(#${name(i)})`; }).replace(/^#(.+)$/, (q, i) => (a.localName === 'href' ? (lend(s, m, i), '#' + name(i)) : q)); if (v !== a.value) a.value = v; } }
+    if (!host) { host = D.createElementNS('http://www.w3.org/2000/svg', 'svg'); nset.call(host, 'aria-hidden', 'true'); nset.call(host, 'style', 'position:absolute;width:0;height:0;overflow:hidden'); }
+    if (!host.isConnected) (D.body || D.documentElement).append(host); host.append(c); return true;
+  }
+  function icons() {
+    ut = 0;
+    for (const el of USES) {
+      const h = nget.call(el, 'href') ?? ngetNS.call(el, XL, 'href') ?? '', i = h.indexOf('#'); if (i < 1 || NEXT.get(el) === h) continue; NEXT.set(el, h);
+      let v; try { v = abs(h.slice(0, i)); } catch { continue; } if (!WEB.test(v)) continue;
+      const s = sheet(v), id = decodeURIComponent(h.slice(i + 1)), was = v + h.slice(i);
+      s.doc.then(m => { if (NEXT.get(el) !== h || !lend(s, m, id)) return; const to = `#wpu${s.n}-${id}`; keep(el, 'href', ORIG.get(el)?.href?.[0] ?? was, to); el.removeAttributeNS(XL, 'href'); nset.call(el, 'href', to); }, () => {});
+    }
+  }
+  new MutationObserver(() => { if (USES.length && !ut) ut = later(icons, 40); }).observe(D, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+
   // ---- 文書の情報と履歴 ----
   for (const [k, g] of [['URL', vurl], ['documentURI', vurl], ['referrer', () => (B.r && COPY ? VO + '/' : B.r || '')]]) prop(DP, k, g);
   prop(NP, 'baseURI', toV); prop(DP, 'cookie', null, null);
@@ -193,7 +216,7 @@ if (D) {
   hook(HTMLFormElement.prototype, 'submit', (f, a, n) => { ready(f, null); settle(() => n.call(f)); });
   // 直接では見えない画像は、ログイン中の同じサイトのものだけ1度中継で試す
   const TRIED = new WeakSet();
-  function onError(e) { const t = e.target; if (!B.d || !B.i || !t || t.nodeName !== 'IMG' || TRIED.has(t)) return; const v = t.currentSrc || t.src; let u; try { u = new NURL(v); } catch { return; } if (!WEB.test(v) || !(B.i === 2 || sameSite(u.hostname))) return; TRIED.add(t); e.stopImmediatePropagation(); t.removeAttribute('srcset'); nset.call(t, 'src', toP(u.href, 'i')); }
+  function onError(e) { const t = e.target; if (!B.d || !t || t.nodeName !== 'IMG' || TRIED.has(t)) return; const v = t.currentSrc || t.src; let u; try { u = new NURL(v); } catch { return; } if (!WEB.test(v) || !(B.i === 2 || sameSite(u.hostname))) return; TRIED.add(t); e.stopImmediatePropagation(); t.removeAttribute('srcset'); nset.call(t, 'src', toP(u.href, 'i')); }
   let sy = 0;
   function onScroll(e) { const y = e.target === D ? W.scrollY : e.target.clientHeight > innerHeight * .7 ? e.target.scrollTop : -1; if (y < 0 || Math.abs(y - sy) < 24) return; tell({ t: 'sc', y, d: y > sy ? 1 : 0 }); sy = y; }
   function install() {
@@ -205,7 +228,9 @@ if (D) {
   install();
 
   // ---- 隔離枠で使えない機能 ----
-  drop(W, 'caches', 'cookieStore', 'SharedWorker', 'navigation', 'trustedTypes', 'PublicKeyCredential', 'documentPictureInPicture'); drop(navigator, 'serviceWorker', 'credentials');
+  drop(W, 'cookieStore', 'SharedWorker', 'navigation', 'trustedTypes', 'PublicKeyCredential', 'documentPictureInPicture'); drop(navigator, 'credentials');
+  // 登録だけが失敗する形にする。有無を確かめずに使うページが、丸ごと止まらないように
+  if ('serviceWorker' in navigator) { const c = new EventTarget(), never = new Promise(() => {}), set = (k, v) => def(c, k, { value: v, writable: true, configurable: true }); for (const k of ['controller', 'oncontrollerchange', 'onmessage', 'onmessageerror']) set(k, null); set('ready', never); set('startMessages', () => {}); set('register', async () => { throw oops('Service workers are not available.'); }); set('getRegistration', async () => undefined); set('getRegistrations', async () => []); own(navigator, 'serviceWorker', () => c); }
   if (W.IDBFactory) { const bad = () => { const r = new EventTarget(); let err = null; for (const n of ['error', 'success', 'blocked', 'upgradeneeded']) { let g = null; def(r, 'on' + n, { get: () => g, set: f => { g = f; } }); r.addEventListener(n, e => g?.call(r, e)); } def(r, 'error', { get: () => err }); def(r, 'result', { get: () => undefined }); later(() => { err = oops('IndexedDB is not available.', 'UnknownError'); r.dispatchEvent(new Event('error', { cancelable: true, bubbles: true })); }, 0); return r; }; for (const k of ['open', 'deleteDatabase']) hook(IDBFactory.prototype, k, bad); hook(IDBFactory.prototype, 'databases', async () => []); }
   const locks = new Map(); if (W.LockManager) { hook(LockManager.prototype, 'request', (m, a) => { const fn = a[a.length - 1], o = a.length > 2 ? a[1] : {}, n = String(a[0]), prev = locks.get(n); if (o.ifAvailable && prev) return Promise.resolve(fn(null)); const p = (prev || Promise.resolve()).then(() => fn({ name: n, mode: o.mode || 'exclusive' })), q = p.catch(() => {}); locks.set(n, q); q.then(() => { if (locks.get(n) === q) locks.delete(n); }); return p; }); hook(LockManager.prototype, 'query', async () => ({ held: [], pending: [] })); }
   if (W.StorageManager) { hook(StorageManager.prototype, 'estimate', async () => ({ quota: 1e9, usage: 0 })); for (const k of ['persist', 'persisted']) hook(StorageManager.prototype, k, async () => false); }
@@ -219,6 +244,8 @@ const nFn = W.Function, topw = () => (HOOKS.TOPW ? HOOKS.TOPW() : undefined);
 const helpers = Object.freeze({
   x: l => (l === NL ? LOC : l), n: (l, v) => { if (l !== NL) return v; const t = abs(v); return WEB.test(t) ? toP(t) : v; }, y: t => (HOOKS.NTOP && t === HOOKS.NTOP ? topw() : t), e: c => (typeof c === 'string' ? code(c) : c), u: toV,
   m: (r, s) => { s = String(s); if (/^(?:https?:)?\/\//i.test(s)) return toP(abs(s)); return s[0] === '/' && !s.startsWith('/~') ? (r.startsWith('/') ? r : P + ROOT + r.replace(/^(?:\.\.\/)*/, '')) + s : s; },
+  // 対応表の見出しは経由URLなので、経由URLで引いて元の住所で返す
+  r: m => s => { s = String(s); return toV(m.resolve(/^(?:https?:)?\/\//i.test(s) ? toP(abs(s)) : s[0] === '/' ? toP(new NURL(s, toV(m.url)).href) : s)); },
   w: w => (w === W ? new Proxy({}, { get: (t, k) => (k === 'location' ? LOC : k === 'top' ? topw() : W[k]), has: (t, k) => k in W }) : w),
 });
 def(W, '__wp', { value: helpers });
@@ -237,8 +264,13 @@ if (D) {
   if (NL.search.includes('__wpx=')) { try { const u = new NURL(NL.href); u.search = u.search.replace(/[?&]__wpx=[^&]*$/, ''); desc(History.prototype, 'replaceState').value.call(history, history.state, '', vu().href); } catch {} seenN = null; }
   if (W.top !== W) connect();
   if (B.j && W.top !== W) {
-    const b = NURL.createObjectURL(new Blob(['__spin()'], { type: 'text/plain' }).slice(0, 8, 'text/javascript')), t0 = now(); let n = 0;
-    def(W, '__spin', { configurable: true, value: () => { if (!READY && n++ < 3000 && now() - t0 < 3000) HOOKS.raw(`<script src="${b}"><\/script>`); else { NURL.revokeObjectURL(b); delete W.__spin; } } });
+    // 同じblobを使い回すと記憶から即座に読まれ、連絡を受け取る間がない。毎回作り直し、使い終えた札は消す
+    const t0 = now(); let b = '';
+    def(W, '__spin', { configurable: true, value: () => {
+      if (b) { D.currentScript?.remove(); NURL.revokeObjectURL(b); }
+      if (READY || now() - t0 > 3000) { delete W.__spin; return; }
+      b = NURL.createObjectURL(new Blob(['__spin()'], { type: 'text/plain' }).slice(0, 8, 'text/javascript')); HOOKS.raw(`<script src="${b}"><\/script>`);
+    } });
     W.__spin();
   }
 }

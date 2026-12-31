@@ -240,7 +240,8 @@ events(WS, ['open', 'message', 'error', 'close']); named(WS, 'WebSocket', { CONN
 // ---- Worker。先にこの互換処理を読ませてから、本来のスクリプトを読む ----
 const JST = /^(?:text|application)\/(?:x-)?(?:java|ecma)script/i;
 make('Blob', (T, a, N) => { if (Array.isArray(a[0]) && a[1] && JST.test(a[1].type || '') && a[0].every(x => typeof x === 'string')) a = [[code(a[0].join(''))], a[1]]; return Reflect.construct(T, a, N); });
-const relayBlob = s => NURL.createObjectURL(new Blob([s], { type: 'application/x-js' }));
+// 種類がJavaScriptでないとモジュールとして読めない。書き換えを通さないよう、あとから種類を付ける
+const relayBlob = s => { const b = new Blob([s], { type: 'text/plain' }); return NURL.createObjectURL(b.slice(0, b.size, 'text/javascript')); };
 if (W.Worker) make('Worker', (T, [u, o], N) => {
   const v = abs(u), real = WEB.test(v) ? toP(v) : v, at = WEB.test(v) ? real : WORKER ? B.at : toP(vu().href), pre = `self.__wpb=${JSON.stringify({ src: SRC, at, k: B.k, d: B.d, i: B.i })};`;
   if (WEB.test(v) && new NURL(v).origin !== VO) throw oops('The operation is insecure.');
@@ -252,3 +253,28 @@ if (W.Worker) make('Worker', (T, [u, o], N) => {
 let workerWait = null;
 function workerSync() { return (workerWait ||= new Promise(f => { const end = () => { workerWait = null; W.removeEventListener('message', g, true); f(); }, g = e => { if (e.data === '__wp:ok') { e.stopImmediatePropagation(); end(); } }; nadd.call(W, 'message', g, true); W.postMessage('__wp:sync'); later(end, 15000); })); }
 if (WORKER && W.importScripts) { const imp = W.importScripts.bind(W); def(W, 'importScripts', { configurable: true, writable: true, value: (...a) => imp(...a.map(u => { const v = abs(u); return WEB.test(v) ? toP(v) : v; })) }); }
+
+// ---- 控えの置き場（caches）。隔離枠では使えないので、開いている間だけ覚える ----
+if ('caches' in W) {
+  const key = r => (r instanceof NReq ? toV(r.url) : abs(r)).split('#')[0], ALL = new Map();
+  class Cache {
+    #m = new Map();
+    async match(r, o) { const k = key(r), q = s => s.split('?')[0]; for (const [n, v] of this.#m) if (n === k || (o?.ignoreSearch && q(n) === q(k))) return v.clone(); }
+    async matchAll(r, o) { if (r === undefined) return [...this.#m.values()].map(v => v.clone()); const v = await this.match(r, o); return v ? [v] : []; }
+    async put(r, v) { const c = v.clone(); if (+c.headers.get('content-length') > 2e7) return; this.#m.set(key(r), c); }
+    async add(r) { const v = await W.fetch(r); if (!v.ok) throw new TypeError('Request failed'); await this.put(r, v); }
+    async addAll(a) { await Promise.all([...a].map(r => this.add(r))); }
+    async delete(r) { return this.#m.delete(key(r)); }
+    async keys() { return [...this.#m.keys()].map(u => new W.Request(u)); }
+  }
+  // 型を調べるページがあるので、名前のついた型も差し替える
+  class CacheStorage {
+    async open(n) { n = String(n); if (!ALL.has(n)) ALL.set(n, new Cache()); return ALL.get(n); }
+    async has(n) { return ALL.has(String(n)); }
+    async delete(n) { return ALL.delete(String(n)); }
+    async keys() { return [...ALL.keys()]; }
+    async match(r, o) { for (const c of ALL.values()) { const v = await c.match(r, o); if (v) return v; } }
+  }
+  const box = new CacheStorage(); for (const [k, C] of [['Cache', Cache], ['CacheStorage', CacheStorage]]) { named(C, k); def(W, k, { configurable: true, writable: true, value: C }); }
+  own(W, 'caches', () => box);
+}

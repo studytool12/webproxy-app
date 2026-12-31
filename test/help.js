@@ -39,6 +39,13 @@ export async function world(t) {
       case '/away': return jump(302, `http://other.example:${log.port}/echo`, { 'set-cookie': 'hop=1; Path=/' });
       case '/keep': return jump(307, '/echo');
       case '/m.svg': return end('image/svg+xml', '<svg/>');
+      case '/corp.png': return end('image/png', Buffer.alloc(4000), { 'cross-origin-resource-policy': 'same-origin' });
+      case '/fat': return end('text/html', '<p>ok', { 'x-fat': 'a'.repeat(30000) });
+      case '/x.wasm': return end('application/wasm', Buffer.alloc(400000), { 'content-length': 400000 });
+      case '/vary.bin': return end('application/octet-stream', Buffer.alloc(400000), { 'content-length': 400000, vary: 'Origin' });
+      case '/hold.json': return end('application/json', '{}', { 'cache-control': 'public, max-age=300', vary: 'Accept-Encoding' });
+      case '/mine.json': return end('application/json', '{}', { 'cache-control': 'max-age=300', vary: 'Cookie' });
+      case '/any.woff2': case '/some.woff2': return end('font/woff2', Buffer.alloc(3000), { 'access-control-allow-origin': '*', ...(p === '/some.woff2' ? { vary: 'Origin' } : {}) });
       case '/t.tpl': return end('application/vnd.groove-tool-template', Buffer.alloc(40000, 'a'));
       case '/big.bin': case '/open.bin': return end('application/octet-stream', Buffer.alloc(400000, 'a'), { 'content-length': 400000, ...(p === '/open.bin' ? { 'access-control-allow-origin': '*' } : {}) });
       case '/doc.pdf': return end('application/pdf', Buffer.alloc(50000, 'p'), { 'content-length': 50000 });

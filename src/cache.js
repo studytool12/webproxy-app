@@ -14,5 +14,6 @@ export class Lru {
     this.map.set(k, e); this.size += e.cost;
     for (const old of this.map.keys()) { if (this.size <= this.max) break; this.delete(old); }
   }
+  clear() { this.map.clear(); this.size = 0; }
   delete(k) { const e = this.map.get(k); if (e) { this.size -= e.cost; this.map.delete(k); } }
 }

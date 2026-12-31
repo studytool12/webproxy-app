@@ -1,0 +1,23 @@
+# 自宅回線（Pi）から元サイトへつなぐサイト。データセンターからのログインを断ることが多いところ。
+# Piが止まっているときは、Renderから直接つなぐ。
+x.com
+twitter.com
+twimg.com
+instagram.com
+cdninstagram.com
+facebook.com
+fbcdn.net
+threads.net
+discord.com
+discord.gg
+discordapp.com
+tiktok.com
+pinterest.com
+reddit.com
+amazon.co.jp
+amazon.com
+rakuten.co.jp
+mercari.com
+canva.com
+accounts.google.com
+classroom.google.com

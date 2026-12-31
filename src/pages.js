@@ -22,6 +22,11 @@ b{display:block;font-size:2.3rem;line-height:1.2;font-weight:600}.r p{display:fl
 const page = (title, body, level = 0.06) => `<!doctype html><html lang=ja><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title><style>${CSS}</style><body><div class=w style="--l:${level}"></div>${body}`;
 
 export const login = (next, bad) => page('ログイン', `<main><h1>${icon('lock-keyhole')}パスワードを入れる</h1><form class=f method=post action=/_/login><input type=hidden name=u value="${esc(next)}"><label class=i><input type=password name=p aria-label=パスワード autocomplete=current-password autofocus required></label><button>ログイン</button></form>${bad ? `<p class=e role=alert>${icon('triangle-alert')}パスワードが違います。もう一度入れてください。</p>` : ''}</main>`, 0.3);
+export const bytes = n => (n >= 1e9 ? (n / 1e9).toFixed(2) + 'ギガ' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'メガ' : Math.max(1, Math.round(n / 1e3)) + 'キロ');
+// 画面の枠の中に出す案内（失敗、保存するファイルなど）。戻る操作は外側の画面が持つ
+export const note = (title, text, name = 'triangle-alert', links = []) => page(title, `<main><h1>${icon(name)}${esc(title)}</h1><p>${esc(text)}</p>${links.map(([label, href]) => `<p class=n><a class=a href="${esc(href)}" target=_blank rel=noreferrer>${esc(label)}</a></p>`).join('')}</main>`);
+// サーバーがCookieの記憶を失っていたとき、外側の画面に控えを送り直してもらう
+export const sync = again => `<!doctype html><title>読み込み中</title><script>parent.postMessage({wp:'sync',again:${again ? 1 : 0}},'*')</script>`;
 export const message = (title, text, name = 'triangle-alert') => page(title, `<main><h1>${icon(name)}${esc(title)}</h1><p>${esc(text)}</p><p class=n><a class=a href=/>${icon('house')}ホームへ戻る</a></p></main>`);
 export function home({ role, js, meter, piUrl, renderUrl }) {
   const b = meter.cfg.budget, left = Math.max(0, b - meter.total()), giga = n => (n / 1e9).toFixed(2);
@@ -32,3 +37,7 @@ ${role !== 'pi' && ['lite', 'stop'].includes(meter.level()) ? '' : `<p class=n><
 <footer><div class=r>${role === 'pi' ? '' : `<div class=c>今月の残り<b>${giga(left)}ギガ</b>${state}</div>`}${self}</div><a class=a href=/_/logout>${icon('log-out')}ログアウト</a></footer>
 <script>${role === 'render' && piUrl ? `fetch(${JSON.stringify(piUrl + '/_/health')},{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(3000)}).then(r=>{if(r.ok){document.cookie='__wp_pi=1;path=/;max-age=120';document.body.className='pi'}}).catch(()=>{})` : role === 'pi' && renderUrl ? "navigator.serviceWorker&&navigator.serviceWorker.register('/_/sw.js',{scope:'/'}).catch(()=>{})" : ''}</script>`, role === 'pi' ? 1 : +(left / b).toFixed(3));
 }
+export const shellCsp = (origin, pi) => `default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';img-src * data: blob:;connect-src 'self'${pi ? ' ' + pi : ''};frame-src 'self';form-action 'self';base-uri 'none';frame-ancestors 'none'`;
+export const adminCsp = () => "default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';img-src data:;connect-src 'self';form-action 'self';base-uri 'none';frame-ancestors 'none'";
+export const shell = o => page('ブラウザ', JSON.stringify(o));
+export const admin = o => page('管理', '');

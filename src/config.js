@@ -31,6 +31,7 @@ export class SiteList {
       this.map.get(h).push(i < 0 ? '' : l.slice(i));
     }
   }
+  names() { this.load(); return [...this.map].flatMap(([h, v]) => v.map(x => h + x)); }
   has(host, p = '/') {
     this.load();
     let h = host.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
@@ -48,10 +49,12 @@ export function loadConfig(env = process.env) {
   const role = env.ROLE === 'pi' ? 'pi' : 'render';
   const passwordHash = (env.PASSWORD_HASH || '').trim(), secret = env.SHARED_SECRET || '';
   if (!HASH.test(passwordHash)) throw new Error('PASSWORD_HASH がない。node src/password.js で作る');
+  const adminHash = (env.ADMIN_HASH || '').trim();
+  if (adminHash && !HASH.test(adminHash)) throw new Error('ADMIN_HASH の形が違う。node src/password.js admin で作る');
   if (secret.length < 32) throw new Error('SHARED_SECRET は32文字以上必要');
   const pi = role === 'pi';
   return {
-    role, passwordHash, secret,
+    role, passwordHash, adminHash, secret,
     port: +env.PORT || 8787,
     bind: env.BIND || (pi ? '127.0.0.1' : '0.0.0.0'),
     piUrl: origin(env.PI_URL), renderUrl: origin(env.RENDER_URL || env.RENDER_EXTERNAL_URL),

@@ -1,5 +1,6 @@
 // つなぎっぱなしの通信（チャットなど）の代わり。iPadはWebSocketを使わず、受信は流れ続けるHTTPの応答、送信は順番つきのPOSTで行う。
 // 元サイトとのWebSocketは、サーバーが普通のHTTPS接続の上に自前で張る。
+import { tunnel } from './relay.js';
 import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
@@ -61,7 +62,7 @@ export class Sockets {
   }
   async open(q, r, S, tk, allow) {
     const o = JSON.parse((await collect(q, 1e5)).toString()), u = new URL(String(o.u).replace(/^ws/i, 'http'));
-    const { headers, store } = allow(u), protos = (Array.isArray(o.p) ? o.p : []).map(String).filter(p => /^[\w!#$%&'*+.^`|~-]+$/.test(p));
+    const { headers, store, relay } = allow(u), protos = (Array.isArray(o.p) ? o.p : []).map(String).filter(p => /^[\w!#$%&'*+.^`|~-]+$/.test(p));
     if ([...this.map.values()].filter(x => x.sid === S.sid).length >= 20) throw fail(429, '接続が多すぎる');
     const key = crypto.randomBytes(16).toString('base64'), id = crypto.randomBytes(9).toString('base64url'), lib = u.protocol === 'https:' ? https : http;
     for (const k of ['accept', 'upgrade-insecure-requests']) delete headers[k];
@@ -71,13 +72,17 @@ export class Sockets {
     const obj = v => Buffer.from(JSON.stringify(v));
     let sock = null, over = false;
     const x = { sid: S.sid, root: tk.root, next: 0, held: new Map(), write: b => sock?.write(b) }, beat = setInterval(() => say(5), 25000);
-    const end = (t, v) => { if (over) return; over = true; clearInterval(beat); this.map.delete(id); say(t, obj(v)); z.end(); sock?.end(); req.destroy(); };
-    const req = lib.request(u, { agent: false, lookup: this.guard.lookup, headers: { ...headers, connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': key, ...(protos.length ? { 'sec-websocket-protocol': protos.join(', ') } : {}) } });
-    const timer = setTimeout(() => end(4, { r: '元サイトが応答しない' }), 25000);
+    const end = (t, v) => { if (over) return; over = true; clearInterval(beat); this.map.delete(id); say(t, obj(v)); z.end(); sock?.end(); req?.destroy(); };
+    const hs = { ...headers, connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': key, ...(protos.length ? { 'sec-websocket-protocol': protos.join(', ') } : {}) };
+    let req = null; const timer = setTimeout(() => end(4, { r: '元サイトが応答しない' }), 25000);
     r.on('close', () => { clearTimeout(timer); end(4, {}); sock?.destroy(); });
-    req.on('socket', s => this.meter.track(s, u.protocol === 'https:' ? 2000 : 0));
-    req.on('error', () => { clearTimeout(timer); end(4, {}); });
-    req.on('response', y => { clearTimeout(timer); store(y.headers['set-cookie']); y.resume(); end(4, { s: y.statusCode }); });
+    // Piに届かなければ、Renderから直接つなぎ直す
+    const dial = far => {
+    const c = far ? tunnel(far, u, hs) : lib.request(u, { agent: false, lookup: this.guard.lookup, headers: hs }), lost = () => { if (over || sock || req !== c) return; if (far) { far.down(); return dial(null); } clearTimeout(timer); end(4, {}); };
+    req = c;
+    req.on('socket', s => this.meter.track(s, far || u.protocol === 'https:' ? 2000 : 0));
+    req.on('error', lost);
+    req.on('response', y => { if (far && !y.headers['x-wp-far']) { y.resume(); return lost(); } clearTimeout(timer); store(y.headers['set-cookie']); y.resume(); end(4, { s: y.statusCode }); });
     req.on('upgrade', (y, s, first) => {
       clearTimeout(timer);
       if (over) return s.destroy();
@@ -94,5 +99,7 @@ export class Sockets {
       if (first?.length) feed(first);
     });
     req.end();
+    };
+    dial(relay);
   }
 }

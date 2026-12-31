@@ -35,6 +35,27 @@ export class Relay {
   }
 }
 
+// つなぎっぱなしの通信をPi経由で元サイトへつなぐ。頼みはヘッダーに入れ、つながった後は素通しにする
+export const tunnel = (relay, u, headers) => {
+  const line = JSON.stringify({ u: u.href, h: headers });
+  return relay.lib.request(relay.url, { agent: false, headers: { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': headers['sec-websocket-key'], 'x-wp-sig': relay.auth.stamp('/_/relay', line), 'x-wp-to': Buffer.from(line).toString('base64url') } });
+};
+export function serveTunnel(q, s, first, { auth, guard }) {
+  const line = Buffer.from(q.headers['x-wp-to'] || '', 'base64url').toString(), no = (c, far) => { if (!s.destroyed) s.end(`HTTP/1.1 ${c} X\r\n${far ? 'x-wp-far: 1\r\n' : ''}content-length: 0\r\nconnection: close\r\n\r\n`); };
+  s.on('error', () => {});
+  if (q.url !== '/_/relay' || !/^\d+\.[\w-]+$/.test(q.headers['x-wp-sig'] || '') || !line || !auth.stampOk(q.headers['x-wp-sig'], '/_/relay', line)) return no(404);
+  let x; try { const o = JSON.parse(line), u = guard.check(new URL(o.u)); x = (u.protocol === 'https:' ? https : http).request(u, { agent: false, lookup: guard.lookup, headers: o.h, timeout: 25000 }); } catch { return no(403, true); }
+  s.on('close', () => x.destroy());
+  x.on('timeout', () => x.destroy(new Error('元サイトが応答しない'))); x.on('error', () => no(502, true)); x.on('response', y => { y.resume(); no(y.statusCode, true); });
+  x.on('upgrade', (y, o, rest) => {
+    let h = 'HTTP/1.1 101 Switching Protocols\r\n'; for (let i = 0; i < y.rawHeaders.length; i += 2) h += `${y.rawHeaders[i]}: ${y.rawHeaders[i + 1]}\r\n`;
+    for (const k of [s, o]) { k.setTimeout(0); k.setNoDelay(true); } s.write(h + '\r\n'); if (rest.length) s.write(rest); if (first.length) o.write(first);
+    o.on('error', () => s.destroy()); o.on('close', () => s.destroy()); s.on('close', () => o.destroy()); o.pipe(s); s.pipe(o);
+    s.on('end', () => o.destroySoon()); o.on('end', () => s.destroySoon()); // 片方が終わったら両方閉じ、Piに残さない
+  });
+  x.end();
+}
+
 export async function serveRelay(q, r, { auth, net, guard }) {
   if (q.method !== 'POST' || !/^\d+\.[\w-]+$/.test(q.headers['x-wp-sig'] || '')) return send(r, 404);
   const { line } = await firstLine(q, 3e5).catch(() => ({ line: '' }));

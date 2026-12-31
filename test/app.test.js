@@ -148,7 +148,7 @@ test('使用量と設定をPiに預ける', async t => {
 
 test('自宅回線での中継', async t => {
   const w = await world(t), pi = await w.mk('pi'), a = await w.mk('render', { PI_URL: pi.me }), d = await w.device(a).start(), S = d.at('site.example', '');
-  await d.nav(S + '/echo'); assert.equal(pi.stats.requests, 0); a.set.save({ homeList: ['site.example'] });
+  a.set.save({ home: 'off' }); await d.nav(S + '/echo'); assert.equal(pi.stats.requests, 0); a.set.save({ home: 'all' });
   const before = pi.stats.requests; await d.nav(S + '/'); assert.ok(pi.stats.requests > before, 'Pi経由'); // CSSの先読みもPiを通るので、1回とは限らない
   await d.nav(S + '/echo'); assert.equal(w.log.last.headers.cookie, 'sid=abc; csrftoken=k; st=1'); assert.equal(w.log.last.headers['x-wp-sig'], undefined);
   const r = await d.pack(S.replace('/h/', '/p/h/') + '/echo', { m: 'PUT' }, 'x'.repeat(70000)); assert.equal(JSON.parse(r.text).b.length, 70000);
@@ -157,8 +157,9 @@ test('自宅回線での中継', async t => {
   pi.server.closeAllConnections(); await new Promise(f => pi.server.close(f)); const n = await d.nav(S + '/echo'); assert.equal(n.status, 200); assert.equal(a.relay.up(), false);
 });
 
-test('つなぎっぱなしの通信をHTTPだけで代わりに行う', async t => {
-  const w = await world(t), a = await w.mk('render'), http = await import('node:http'), d = await w.device(a).start(), root = d.root('site.example'); await d.nav(d.at('site.example', '/'));
+for (const far of [false, true]) test('つなぎっぱなしの通信をHTTPだけで代わりに行う' + (far ? '（Pi経由）' : ''), async t => {
+  const w = await world(t), pi = far && await w.mk('pi'), a = await w.mk('render', far ? { PI_URL: pi.me } : {}), http = await import('node:http'), d = await w.device(a).start(), root = d.root('site.example'); await d.nav(d.at('site.example', '/'));
+  let ups = 0; if (far) pi.server.on('upgrade', () => { ups++; }); const again = far && await w.mk('pi');
   const open = (o, h = {}) => new Promise((ok, no) => {
     const q = http.default.request({ port: a.port, host: '127.0.0.1', method: 'POST', path: root + 'd/w', headers: { host: 'localhost:' + a.port, cookie: d.cookie, origin: 'null', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', ...h } }, r => {
       const z = r.statusCode === 200 ? zlib.createInflateRaw() : null, got = [], wait = []; let buf = Buffer.alloc(0); if (!z) { r.resume(); return ok({ status: r.statusCode }); }
@@ -180,6 +181,8 @@ test('つなぎっぱなしの通信をHTTPだけで代わりに行う', async t
   for (const u of ['ws://192.168.0.1/', 'ws://nas.local/', 'wss://www.youtube.com/']) assert.equal((await open({ u, p: [] })).status, 403, u); const rb = await open({ u: `ws://inner.example:${w.op}/`, p: [] }); assert.equal((await rb.next())[0], 4);
   // 閉じたら元サイトとの接続も閉じる
   const k = await open({ u: `ws://site.example:${w.op}/chat`, p: [] }); await k.next(); k.close(); await new Promise(f => setTimeout(f, 100)); assert.equal((await open({ u: `ws://site.example:${w.op}/chat`, p: [] })).status, 200);
+  if (far) { assert.ok(ups > 3, 'Piを通る ' + ups + ' ' + a.relay.up()); assert.equal(a.relay.up(), true); pi.server.closeAllConnections(); pi.server.close(); const e = await open({ u: `ws://site.example:${w.op}/chat`, p: [] }); assert.equal((await e.next())[0], 0, 'Piが止まっても続く'); e.close();
+    const raw = await new Promise(f => { const g = http.default.request({ port: again.port, host: '127.0.0.1', path: '/_/relay', headers: { connection: 'Upgrade', upgrade: 'websocket' } }, y => { y.resume(); f(y.statusCode); }); g.on('error', f); g.end(); }); assert.equal(raw, 404, '署名のない頼みは断る'); }
 });
 
 test('管理者: 別のパスワードで入り、設定を変える', async t => {

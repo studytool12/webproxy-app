@@ -11,7 +11,7 @@ import { Tokens } from './site.js';
 import { parseCookies, seal, unseal } from './cookies.js';
 import { Fetcher, collect } from './fetcher.js';
 import { createProxy, CORS } from './proxy.js';
-import { Relay, serveRelay } from './relay.js';
+import { Relay, serveRelay, serveTunnel } from './relay.js';
 import { Sockets } from './socket.js';
 import { Asset, source } from './bundle.js';
 import { secure, originOfSelf, head, send, go, html, json, fail, framed, OWN } from './reply.js';
@@ -170,7 +170,8 @@ export function createApp(cfg, opt = {}) {
   server.keepAliveTimeout = 120000; server.headersTimeout = 125000; server.requestTimeout = 120000;
   server.on('connection', s => meter.track(s));
   server.on('request', () => { if (!pi) meter.add(350); }); // エッジが足すヘッダーとTLSのぶん
-  server.on('upgrade', (q, s) => s.destroy()); // WebSocket禁止
+  // WebSocket禁止。PiだけがRenderからの署名付きの頼みを受ける
+  server.on('upgrade', (q, s, first) => (pi ? serveTunnel(q, s, first, { auth, guard }) : s.destroy()));
 
   // ---- Render・Pi間 ----
   function peer(p, body) {

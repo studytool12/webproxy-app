@@ -16,7 +16,7 @@ test('設定: 保存した記録は別の場所でも読め、番号の大きい
   assert.ok(Settings.version(r2) > Settings.version(r1));
 });
 test('設定: 判定', () => {
-  const s = mk(); s.save({ block: ['game.example', 'news.example/live'], unblock: ['video.example'], adsAdd: ['t.example'], adsDel: ['ad.example'], jsList: ['plain.example'], homeList: ['shop.example'] });
+  const s = mk(); s.save({ block: ['game.example', 'news.example/live'], unblock: ['video.example'], adsAdd: ['t.example'], adsDel: ['ad.example'], jsList: ['plain.example'], homeList: ['shop.example'], home: 'auto' });
   assert.deepEqual([s.blocked('a.game.example'), s.blocked('mygame.example'), s.blocked('news.example', '/live/1'), s.blocked('news.example', '/'), s.blocked('video.example')], [true, false, true, false, false]);
   assert.deepEqual([s.ad('t.example'), s.ad('ad.example')], [true, false]);
   assert.deepEqual([s.js('a.example'), s.js('www.plain.example')], [true, false]); s.save({ js: false }); assert.deepEqual([s.js('a.example'), s.js('www.plain.example')], [false, true]);

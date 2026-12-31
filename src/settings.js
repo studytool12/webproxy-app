@@ -34,7 +34,7 @@ export class Settings {
   constructor(cfg, auth) {
     this.cfg = cfg; this.auth = auth; this.n = 0; this.homeFile = new SiteList(cfg.homeFile || HOME);
     this.base = { budget: cfg.budget / 1e9, eco: Math.round(cfg.levels.eco * 100), lite: Math.round(cfg.levels.lite * 100), stop: Math.round(cfg.levels.stop * 100),
-      block: [], unblock: [], ads: true, adsAdd: [], adsDel: [], only: false, onlyList: [], js: true, jsList: [], search: 'duck', images: 'direct', fileMB: 20, home: 'auto', homeList: [], theme: 'auto', epoch: 0 };
+      block: [], unblock: [], ads: true, adsAdd: [], adsDel: [], only: false, onlyList: [], js: true, jsList: [], search: 'duck', images: 'direct', fileMB: 20, home: 'all', homeList: [], theme: 'auto', epoch: 0 };
     this.apply({});
   }
   apply(d) {

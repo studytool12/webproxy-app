@@ -51,11 +51,11 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
     if (c) h.cookie = c;
     return h;
   }
+  const viaPi = (u, st) => !!relay?.up() && (set.home(u.hostname) || !!st?.refused.has(siteOf(u.host)));
   // 自宅回線を使うサイトはPi経由。Piに届かなければRenderから直接つなぐ
   async function open(u, o, st) {
     guard.check(u);
-    const home = relay?.up() && (set.home(u.hostname) || st?.refused.has(siteOf(u.host)));
-    if (home) try { const x = await relay.open(u, o); x.home = true; return x; } catch (e) { if (o.body || e.status || o.signal?.aborted) throw e; }
+    if (viaPi(u, st)) try { const x = await relay.open(u, o); x.home = true; return x; } catch (e) { if (o.body || e.status || o.signal?.aborted) throw e; }
     return net.open(u, o);
   }
   const abortOn = r => { const ac = new AbortController(); r.on('close', () => { if (!r.writableFinished) ac.abort(); }); return ac.signal; };
@@ -427,7 +427,7 @@ export function createProxy({ cfg, guard, meter, net, cache, stats, tokens, set,
       return sockets.handle(q, r, S, tk, u => {
         guard.check(u);
         if (meter.level() === 'stop' || set.ad(u.hostname) || set.blocked(u.hostname, u.pathname)) throw fail(403, '止めている接続先');
-        return { headers: upHeaders(q, u, tk.part, st, { from: tk.from, how: siteOf(u.host) === home && tk.part === home ? 'same' : 'cross', cookies: true, origin: true, ref: false, dest: 'websocket', mode: 'websocket' }), store: sc => st.jar.store(tk.part, u, sc) };
+        return { relay: viaPi(u, st) ? relay : null, headers: upHeaders(q, u, tk.part, st, { from: tk.from, how: siteOf(u.host) === home && tk.part === home ? 'same' : 'cross', cookies: true, origin: true, ref: false, dest: 'websocket', mode: 'websocket' }), store: sc => st.jar.store(tk.part, u, sc) };
       });
     }
     send(r, 404, '', CORS);
